@@ -7,7 +7,7 @@ COPY frontend/ ./
 RUN pnpm build
 
 FROM ghcr.io/astral-sh/uv:0.10.2 AS uv
-FROM python:3.13-slim-bookworm
+FROM python:3.13-slim-bookworm AS backend
 COPY --from=uv /uv /usr/local/bin/uv
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/* \
@@ -19,7 +19,13 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY src/ src/
 RUN uv sync --frozen --no-dev
-COPY --from=frontend /frontend/dist frontend/dist/
 USER app
+
+FROM backend AS metro-mcp
+EXPOSE 8082
+CMD ["uvicorn", "app.integrations.metro_mcp:create_app", "--factory", "--host", "0.0.0.0", "--port", "8082", "--no-access-log"]
+
+FROM backend AS web
+COPY --from=frontend /frontend/dist frontend/dist/
 EXPOSE 8080
 CMD ["meal-app"]

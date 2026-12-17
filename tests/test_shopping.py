@@ -2,6 +2,7 @@ import pytest
 from pydantic_ai.usage import RunUsage
 
 from app.assistant.tools import ProductQuery, SkuId, search_products
+from app.catalog.metro_search import search_metro
 from app.integrations.vkusvill import IntegrationError, parse_product
 from app.models import (
     CartLimits,
@@ -13,6 +14,8 @@ from app.models import (
     RecipesSource,
     Result,
     Selection,
+    SkuAmount,
+    SkusSource,
 )
 from app.shopping.calculations import aggregate, assemble
 from app.shopping.service import Shopper
@@ -289,6 +292,52 @@ async def test_metro_search_survives_vkusvill_outage(store, catalog):
     both = await search_products(ctx, ProductQuery(query="молоко"))
     assert both.status == "partial" and set(both.store_errors) == {"vkusvill"}
     assert both.data and all(row.store == "metro" for row in both.data)
+
+
+async def test_metro_list_persists_without_vkusvill_checkout(store, catalog):
+    products = Products()
+    shopper = Shopper(store, catalog, products, None, "https://metro.example.test")
+    item = next(row for row in search_metro("молоко") if row.price_rub is not None)
+    source = SkusSource(type="skus", items=[SkuAmount(sku_id=item.sku_id, packages=2.0)])
+    result = await shopper.run(
+        "u", "metro-list", source, CartLimits(budget_rub=None), PersonContext(), RunUsage(), store="metro"
+    )
+    assert result.status == "ok" and result.data["store"] == "metro"
+    assert result.data["subtotal_rub"] == 2 * item.price_rub
+    assert result.data["items"][0]["product"]["source_url"] == item.source_url
+    assert result.data["list_url"].startswith("https://metro.example.test/list?items=")
+    assert result.data["cart_url"] is None and not products.links
+    mixed = source.model_copy(update={"items": [*source.items, SkuAmount(sku_id="123", packages=1.0)]})
+    refused = await shopper.run(
+        "u", "mixed-list", mixed, CartLimits(budget_rub=None), PersonContext(), RunUsage(), store="metro"
+    )
+    assert refused.status == "error" and not products.links
+
+
+async def test_metro_recipe_cart_calculates_whole_packs(store, catalog_writer, recipe, product):
+    class SelectLinked:
+        async def generate(self, prompt, schema, payload, usage, effort="low"):
+            choices = payload["candidates"][mushroom_id]
+            row = next(choice for choice in choices if choice["sku_id"] == "metro:120594")
+            assert row["purchase"]["quantity"] == 2
+            return Selection(choices=[Choice(product_id=mushroom_id, sku_id=row["sku_id"], reason="")])
+
+    mushroom_id = "product_1a2d1751532e"
+    mushrooms = product.model_copy(update={"product_id": mushroom_id, "name": "Шампиньоны"})
+    ingredient = recipe.ingredients[0].model_copy(update={"product_id": mushroom_id, "amount": 300.0})
+    recipe = recipe.model_copy(update={"ingredients": [ingredient]})
+    catalog = catalog_writer([mushrooms], [recipe])
+    products = Products()
+    shopper = Shopper(store, catalog, products, SelectLinked())
+    source = RecipesSource.model_validate(
+        {"type": "recipes", "items": [{"recipe_id": recipe.recipe_id, "servings": 1}]}
+    )
+    result = await shopper.run(
+        "u", "metro-recipe", source, CartLimits(budget_rub=None), PersonContext(), RunUsage(), store="metro"
+    )
+    assert result.status == "ok" and result.data["items"][0]["packages"] == 2
+    assert result.data["subtotal_rub"] == 258.0
+    assert not products.queries and not products.links
 
 
 async def test_progress_counts_unique_searches_empty_and_error(store, catalog_writer, recipe, product):

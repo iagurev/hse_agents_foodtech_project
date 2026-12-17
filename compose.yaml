@@ -29,5 +29,19 @@ services:
       timeout: 6s
       start_period: 180s
       retries: 5
+  metro-mcp:
+    profiles: [metro-mcp]
+    build:
+      context: .
+      target: metro-mcp
+    environment:
+      METRO_MCP_PUBLIC_URL: ${METRO_MCP_PUBLIC_URL:-http://127.0.0.1:8082}
+    ports:
+      - "127.0.0.1:${METRO_MCP_PORT:-8082}:8082"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8082/health', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 3
 volumes:
   runtime:

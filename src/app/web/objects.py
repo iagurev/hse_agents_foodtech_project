@@ -5,7 +5,7 @@ from pydantic import JsonValue
 
 from app.catalog.store import Catalog
 from app.integrations.vkusvill import IntegrationError
-from app.models import CartLimits, PlanDraft, PlanLimits, Result, SkuAmount, StoredSkusSource
+from app.models import CartLimits, PlanDraft, PlanLimits, Result, SkuAmount, StoredSkusSource, StoreName
 from app.planning.calculations import evaluate
 from app.shopping.service import Shopper
 from app.web.contracts import CartEdit, PlanEdit
@@ -50,6 +50,7 @@ class ObjectEditor:
             if previous:
                 return previous
             current = await self.store.require_current(user_id, "cart", object_id)
+            store: StoreName = "metro" if current.get("store") == "metro" else "vkusvill"
             allowed = {(i.get("sku_id") or (i.get("product") or {}).get("sku_id")) for i in current["items"]}
             ids = [i.sku_id for i in edit.items]
             if len(set(ids)) != len(ids) or not set(ids) <= allowed:
@@ -63,7 +64,7 @@ class ObjectEditor:
             items = [SkuAmount(**i.model_dump()) for i in edit.items]
             try:
                 payload, issues, quantities = await self.shopper.assemble_skus(
-                    items, limits, current["items"]
+                    items, limits, current["items"], store=store
                 )
             except IntegrationError as exc:
                 raise HTTPException(422, str(exc)) from exc
@@ -73,7 +74,7 @@ class ObjectEditor:
             # Пустая независимая покупка тоже сохраняется; публичный create_cart требует min_length=1.
             source = StoredSkusSource(type="skus", items=items)
             return await self.shopper.save(
-                user_id, key, source, limits, payload, issues, quantities, object_id
+                user_id, key, source, limits, payload, issues, quantities, object_id, store=store
             )
 
     async def marks(self, user_id: str, cart_id: str) -> list[str]:

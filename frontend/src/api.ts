@@ -174,6 +174,7 @@ export interface Item {
 }
 export interface Cart extends ObjectMeta {
   cart_id: string;
+  store?: 'vkusvill' | 'metro';
   parent_id: string | null;
   items: Item[];
   unresolved: {
@@ -185,6 +186,7 @@ export interface Cart extends ObjectMeta {
   subtotal_rub: number | null;
   total_is_complete: boolean;
   cart_url: string | null;
+  list_url?: string | null;
   cart_links?: { sku_ids: string[]; url: string | null; error: string | null }[];
   link_error: string | null;
 }

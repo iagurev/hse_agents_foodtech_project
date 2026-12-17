@@ -7,9 +7,8 @@ from typing import Literal
 from pydantic import Field, TypeAdapter
 
 from app.catalog.search.features import Language
-from app.models import Number, Product, Record
+from app.models import Number, Product, Record, StoreName
 
-StoreName = Literal["vkusvill", "metro"]
 SNAPSHOT = "metro_search.json.gz"
 TOKEN = re.compile(r"[a-zа-яё]+|\d+(?:[.,]\d+)?", re.I)
 CARD_URL = re.compile(
@@ -24,6 +23,15 @@ class ProductMatch(Product):
     store: StoreName = Field(description="Магазин, опубликовавший карточку товара")
     brand: str | None = Field(default=None, description="Бренд в карточке, если он указан")
     availability: str | None = Field(default=None, description="Наличие на момент снимка магазина")
+
+    def priced_product(self) -> Product | None:
+        """Передаёт товар с известной ценой в общий расчёт упаковок.
+
+        :return: Карточка для расчёта либо None при неизвестной цене
+        """
+        if self.price_rub is None:
+            return None
+        return Product.model_validate(self.model_dump(include=set(Product.model_fields)))
 
 
 class MetroSearchItem(Record):

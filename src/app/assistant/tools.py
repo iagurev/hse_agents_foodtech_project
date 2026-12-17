@@ -10,7 +10,7 @@ from pydantic_ai import RunContext, Tool
 from pydantic_ai.toolsets import FunctionToolset
 
 from app.assistant.context import Context
-from app.catalog.metro_search import ProductMatch, StoreName, search_metro
+from app.catalog.metro_search import ProductMatch, search_metro
 from app.integrations.vkusvill import IntegrationError
 from app.models import (
     CartLimits,
@@ -27,9 +27,11 @@ from app.models import (
     Record,
     Result,
     StoredCartSource,
+    StoreName,
     UnitConversion,
     UnresolvedProduct,
 )
+from app.shopping.metro import metro_analogs
 from app.tracing import outcome
 
 # Общие основы контрактов. Description — метаданные, не аргумент инструмента.
@@ -373,7 +375,7 @@ class CartItem(Record):
     sku_id: str | None = Field(
         default=None, description="Явный SKU; у прежних записей находится в product.sku_id"
     )
-    product: Product | None = Field(
+    product: Product | ProductMatch | None = Field(
         description="Достоверная карточка SKU; null, если прямой SKU отсутствует в кэше"
     )
     packages: Number = Field(description="Количество единиц продажи: упаковки либо кг/л для весового SKU")
@@ -389,6 +391,7 @@ class CartLink(Record):
 
 
 class CartView(CartSummary):
+    store: StoreName = Field(default="vkusvill", description="Магазин этой версии списка покупок")
     source: StoredCartSource = Field(description="Источник первоначального создания; при правках сохраняется")
     limits: CartLimits = Field(description="Бюджет этой версии без прибавки допуска")
     products: list[CartProduct] = Field(
@@ -405,6 +408,9 @@ class CartView(CartSummary):
     cart_url: str | None = Field(
         description="Единственная ссылка для прежних клиентов; null при нескольких частях или отказе"
     )
+    list_url: str | None = Field(
+        default=None, description="Ссылка на готовый список METRO при подключённом MCP"
+    )
     cart_links: list[CartLink] = Field(
         default_factory=list,
         description="Части одной покупки с общим итогом: ссылки и ошибки по группам SKU; у старых версий пусто, используй cart_url",
@@ -417,15 +423,15 @@ class CartView(CartSummary):
 
 class CreateCartInput(ToolInput):
     description: ClassVar[str] = """
-        Создаёт корзину из сохранённого плана, списка рецептов с порциями или готовых SKU.
+        Создаёт список покупок из сохранённого плана, списка рецептов с порциями или готовых SKU.
         Для плана и рецептов сам получает ингредиенты, агрегирует их по product_id, ищет до 10 SKU
         на продукт, дополняет их точными связями каталога и выбирает товары одним модельным вызовом. Request добавляется как есть к каждому
         названию в поисковом запросе; отдельного разбора текста нет, состав и количества он не меняет.
-        Для готовых SKU только объединяет упаковки и создаёт ссылку, без поиска и модели.
+        Для готовых SKU объединяет упаковки без поиска и модели.
         Если пользователь назвал товары свободным текстом, сначала найди конкретные SKU через search_products
-        с магазином vkusvill,
-        затем передай выбранные ID и упаковки в source.type=skus. Не передавай список покупок в request.
-        Ссылка не оформляет заказ, исходный план не изменяется.
+        в выбранном магазине, затем передай ID и упаковки в source.type=skus. В один список идут товары одного магазина.
+        Для METRO задай store=metro. Выдай карточку сохранённого списка с ценами из снимка и ссылками на товары.
+        Для ВкусВилла создаются магазинные ссылки. Исходный план сохраняется.
 
         Результат содержит одну сохранённую покупку с общим итогом и нерешённые ингредиенты с recipe_ids.
         При числе SKU больше 30 cart_links содержит несколько магазинных ссылок. Покажи все успешные
@@ -451,6 +457,10 @@ class CreateCartInput(ToolInput):
 
     limits: CartLimits = Field(
         description="Бюджет всей покупки без прибавки погрешности; null — без предела. Автоподстановки нет"
+    )
+    store: StoreName | None = Field(
+        default=None,
+        description="Магазин списка. Без выбора определяется по SKU или используется ВкусВилл для плана и рецептов",
     )
 
     request: str = Field(
@@ -485,6 +495,7 @@ async def create_cart(ctx: RunContext[Context], args: CreateCartInput) -> CartRe
                 ctx.usage,
                 args.request,
                 progress=d.progress("create_cart", ctx.tool_call_id),
+                store=args.store,
             )
         )
     except LookupError as exc:
@@ -665,7 +676,8 @@ async def search_products(ctx: RunContext[Context], args: ProductQuery) -> Produ
 
 class SkuId(ToolInput):
     description: ClassVar[str] = """
-        Получает аналоги конкретного SKU через подключённый сервис. Не принимает product_id общего
+        Получает аналоги конкретного SKU в его магазине. Для METRO ищет близкие по названию варианты в снимке.
+        Не принимает product_id общего
         ингредиента и не заменяет товар в корзине. Для замены используй edit_cart.
         Возвращает до 10 аналогов. Если подключение недоступно, возвращает ошибку, а не выдуманные аналоги.
     """
@@ -673,8 +685,8 @@ class SkuId(ToolInput):
     sku_id: str = Field(description="SKU исходного товара для поиска аналогов, не product_id ингредиента")
 
 
-class ProductAnalogsResult(ToolResult[list[Product]]):
-    data: list[Product] | None = Field(
+class ProductAnalogsResult(ToolResult[list[Product | ProductMatch]]):
+    data: list[Product | ProductMatch] | None = Field(
         default=None,
         description="До 10 аналогов выбранного SKU; null при ошибке подключения, без подмены результата",
     )
@@ -682,9 +694,10 @@ class ProductAnalogsResult(ToolResult[list[Product]]):
 
 async def get_product_analogs(ctx: RunContext[Context], args: SkuId) -> ProductAnalogsResult:
     if args.sku_id.startswith("metro:"):
-        return ProductAnalogsResult.failed(
-            "ANALOGS_UNAVAILABLE", "Для аналогов METRO используйте поиск по названию товара"
-        )
+        try:
+            return ProductAnalogsResult(data=await asyncio.to_thread(metro_analogs, args.sku_id))
+        except LookupError as exc:
+            return ProductAnalogsResult.failed("ANALOGS_UNAVAILABLE", str(exc))
     try:
         rows = (await ctx.deps.products.analogs(args.sku_id, 10))[:10]
         rows = await ctx.deps.catalog.enrich_skus(rows)

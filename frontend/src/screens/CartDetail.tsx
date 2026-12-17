@@ -21,11 +21,13 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [operation, setOperation] = useState(operationId());
   const [conflict, setConflict] = useState(false);
   useEffect(() => {
     let alive = true;
     setResult(undefined);
+    setCopied(false);
     Promise.all([api<Result<Cart>>(`/carts/${id}`), api<{ purchased: string[] }>(`/carts/${id}/purchased`)])
       .then(([r, m]) => {
         if (!alive) return;
@@ -114,15 +116,15 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
             <div className="section-intro">
               <h1>{cart.title}</h1>
               <p>
-                Позиций: {items.length}
+                {cart.store === 'metro' && 'METRO · '}Позиций: {items.length}
                 {!editing && ` · куплено: ${marks.length}`}
               </p>
             </div>
 
             {editing && (
               <p className="draft-note" role="status">
-                {dirty ? 'Есть несохранённые изменения. ' : ''}Предварительная стоимость. Ссылка магазина
-                обновится при сохранении.
+                {dirty ? 'Есть несохранённые изменения. ' : ''}Предварительная стоимость.
+                {cart.store !== 'metro' && ' Ссылка магазина обновится при сохранении.'}
               </p>
             )}
             <div className="cart-items">
@@ -161,6 +163,11 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
                             ? 'Введите количество больше нуля с шагом 0,01.'
                             : 'Введите целое число упаковок больше нуля.'}
                         </p>
+                      )}
+                      {!editing && cart.store === 'metro' && item.product?.source_url && (
+                        <div>
+                          <ExternalLink href={item.product.source_url}>Открыть товар в METRO</ExternalLink>
+                        </div>
                       )}
                       {editing ? (
                         <label className="quantity-field">
@@ -290,6 +297,26 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
               </div>
             ) : (
               <div className="action-stack">
+                {cart.store === 'metro' && cart.list_url && (
+                  <ExternalLink href={cart.list_url}>Открыть готовый список METRO</ExternalLink>
+                )}
+                {cart.store === 'metro' && (
+                  <button
+                    className="secondary full"
+                    onClick={async () => {
+                      try {
+                        const page = new URL(location.pathname, location.origin);
+                        page.hash = `/cart/${encodeURIComponent(id)}`;
+                        await navigator.clipboard.writeText(cart.list_url || page.href);
+                        setCopied(true);
+                      } catch (e) {
+                        setError(errorText(e));
+                      }
+                    }}
+                  >
+                    {copied ? 'Ссылка скопирована' : 'Скопировать ссылку на список'}
+                  </button>
+                )}
                 {(cart.cart_links?.length
                   ? cart.cart_links
                   : cart.cart_url

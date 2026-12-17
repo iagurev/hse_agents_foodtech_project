@@ -13,6 +13,7 @@ from pydantic import (
 )
 
 Difficulty = Literal["easy", "intermediate", "advanced"]
+StoreName = Literal["vkusvill", "metro"]
 Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 IssueCode = Literal["RECIPE_NOT_FOUND", "INVALID_NUMBER", "DIFFICULTY_EXCEEDED", "BUDGET_EXCEEDED"]
 

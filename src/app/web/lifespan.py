@@ -104,6 +104,7 @@ async def lifespan(
                     catalog,
                     Vkusvill(product_client, config.vkusvill_mcp_url, config.integration_timeout_seconds),
                     None,
+                    config.metro_list_base_url,
                 )
             )
             app.state.editor = ObjectEditor(store, catalog, shopper)

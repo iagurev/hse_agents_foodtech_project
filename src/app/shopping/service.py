@@ -8,7 +8,9 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 from pydantic_ai.usage import RunUsage
 
+from app.catalog.metro_search import ProductMatch
 from app.catalog.store import Catalog
+from app.integrations.metro_mcp import public_base, share_url
 from app.integrations.vkusvill import CART_SKU_LIMIT, IntegrationError, Products
 from app.llm.gateway import Generator
 from app.models import (
@@ -28,9 +30,11 @@ from app.models import (
     SkusSource,
     StoredCartSource,
     StoredSkusSource,
+    StoreName,
 )
 from app.progress import Progress
 from app.shopping.calculations import aggregate, assemble, cart_total, purchase_quote, valid_sale_quantity
+from app.shopping.metro import METRO_SKU, metro_candidates, metro_cards
 from app.shopping.selection import select_products
 from app.storage import Store
 from app.tracing import stage
@@ -40,9 +44,15 @@ class Shopper:
     """Агрегация продуктов, кэш кандидатов, пакетный выбор и сохранение корзины."""
 
     def __init__(
-        self, store: Store, catalog: Catalog, products: Products, generator: Generator | None
+        self,
+        store: Store,
+        catalog: Catalog,
+        products: Products,
+        generator: Generator | None,
+        metro_list_base_url: str | None = None,
     ) -> None:
         self.store, self.catalog, self.products, self.generator = store, catalog, products, generator
+        self.metro_list_base_url = public_base(metro_list_base_url) if metro_list_base_url else None
         self.semaphore = asyncio.Semaphore(4)
 
     async def candidates(self, product: NormalizedProduct, request: str = "") -> list[Product]:
@@ -108,6 +118,7 @@ class Shopper:
         usage: RunUsage,
         request: str = "",
         progress: Progress | None = None,
+        store: StoreName | None = None,
     ) -> Result:
         """Создаёт новую корзину из существующих нормализованных продуктов.
 
@@ -119,6 +130,7 @@ class Shopper:
         :param usage: Общий счётчик вызовов
         :param progress: Этапы и счётчики поиска текущего вызова
         :param request: Буквальное поисковое уточнение для каждого ингредиента; пусто для SKU
+        :param store: Магазин, по умолчанию определяется из SKU либо выбирается ВкусВилл
         :return: Сохранённая корзина с нерешёнными продуктами
         """
         previous = await self.store.replay(user_id, operation_id)
@@ -126,16 +138,28 @@ class Shopper:
             return previous
         progress = progress or Progress()
         if isinstance(source, SkusSource):
+            store = store or (
+                "metro" if all(item.sku_id.startswith("metro:") for item in source.items) else "vkusvill"
+            )
             if request:
                 return Result.failed("INVALID_CART_REQUEST", "Для готовых SKU request должен быть пустым")
             await progress.report("cart_calculate")
             try:
-                payload, issues, quantities = await self.assemble_skus(source.items, limits)
+                payload, issues, quantities = await self.assemble_skus(source.items, limits, store=store)
             except IntegrationError as exc:
                 return Result.failed("INVALID_CART_QUANTITY", str(exc))
             return await self.save(
-                user_id, operation_id, source, limits, payload, issues, quantities, progress=progress
+                user_id,
+                operation_id,
+                source,
+                limits,
+                payload,
+                issues,
+                quantities,
+                progress=progress,
+                store=store,
             )
+        store = store or "vkusvill"
         await progress.report("cart_prepare")
         catalog = await self.catalog.products()
         with stage("cart.aggregate"):
@@ -156,7 +180,12 @@ class Shopper:
         async def search(product: CartProduct) -> list[Product] | IntegrationError:
             nonlocal completed, found
             try:
-                result = await self.candidates(catalog[product.product_id], request)
+                normalized = catalog[product.product_id]
+                result = (
+                    await asyncio.to_thread(metro_candidates, normalized, request)
+                    if store == "metro"
+                    else await self.candidates(normalized, request)
+                )
             except IntegrationError as exc:
                 result = exc
             completed += 1
@@ -240,7 +269,7 @@ class Shopper:
         with stage("cart.calculate"):
             payload, issues, quantities = assemble(products, catalog, chosen, unresolved, problems, limits)
         return await self.save(
-            user_id, operation_id, source, limits, payload, issues, quantities, progress=progress
+            user_id, operation_id, source, limits, payload, issues, quantities, progress=progress, store=store
         )
 
     async def assemble_skus(
@@ -248,25 +277,39 @@ class Shopper:
         items: list[SkuAmount],
         limits: CartLimits,
         snapshots: list[dict[str, JsonValue]] | None = None,
+        *,
+        store: StoreName = "vkusvill",
     ) -> tuple[dict[str, JsonValue], list[Issue], dict[str, float]]:
         """Собирает явно выбранные упаковки; карточки нужны только для известной цены.
 
         :param items: Полный набор SKU и упаковок
         :param limits: Действующий бюджет
         :param snapshots: Карточки предыдущей версии для сохранения неизменённых товаров
+        :param store: Магазин, к которому относятся все SKU
         :return: Корзина, замечания бюджета и количества для ссылки
         """
         quantities: dict[str, float] = {}
         for item in items:
-            if item.sku_id.startswith("metro:"):
-                raise IntegrationError("Товары METRO доступны по карточкам. Корзина создаётся для ВкусВилла.")
+            if item.sku_id.startswith("metro:") != (store == "metro"):
+                raise IntegrationError("В одном списке покупок должны быть товары одного магазина")
             quantities[item.sku_id] = round(quantities.get(item.sku_id, 0) + item.packages, 2)
-        cards = await self.store.get_skus(list(quantities))
+        cards = (
+            await asyncio.to_thread(metro_cards, list(quantities))
+            if store == "metro"
+            else await self.store.get_skus(list(quantities))
+        )
         for row in snapshots or []:
-            if row.get("product"):
-                card = Product.model_validate(row["product"])
+            raw = row.get("product")
+            if isinstance(raw, dict):
+                card = (
+                    ProductMatch.model_validate(raw | {"store": "metro"})
+                    if store == "metro"
+                    else Product.model_validate(raw)
+                )
                 if card.sku_id in quantities:
                     cards[card.sku_id] = card
+        if store == "metro" and (missing := quantities.keys() - cards.keys()):
+            raise IntegrationError("В снимке METRO не найдены товары: " + ", ".join(sorted(missing)))
         invalid = [
             item.sku_id for item in items if not valid_sale_quantity(item.packages, cards.get(item.sku_id))
         ]
@@ -274,7 +317,8 @@ class Shopper:
             raise IntegrationError(
                 "Дробное количество разрешено только для весового товара: " + ", ".join(invalid)
             )
-        total, issues = cart_total(quantities, {k: v.price_rub for k, v in cards.items()}, limits)
+        prices = {k: v.price_rub for k, v in cards.items() if v.price_rub is not None}
+        total, issues = cart_total(quantities, prices, limits)
         return (
             {
                 "products": [],
@@ -290,7 +334,7 @@ class Shopper:
                 "unresolved": [],
                 "subtotal_rub": total,
                 "total_is_complete": bool(quantities)
-                and all(k in cards for k in quantities)
+                and all(k in prices for k in quantities)
                 and total is not None,
             },
             issues,
@@ -308,6 +352,7 @@ class Shopper:
         quantities: dict[str, float],
         parent_id: str | None = None,
         progress: Progress | None = None,
+        store: StoreName = "vkusvill",
     ) -> Result:
         """Создаёт ссылки по лимиту SKU и сохраняет одну версию, включая отказы отдельных частей.
 
@@ -320,13 +365,14 @@ class Shopper:
         :param quantities: Количество упаковок по SKU
         :param progress: Этапы создания ссылки и сохранения
         :param parent_id: Предыдущая версия при редактировании
+        :param store: Магазин сохранённого списка
         :return: Сохранённая версия с фактическим статусом
         """
         progress = progress or Progress()
         links, errors = [], []
-        if quantities:
+        rows = list(quantities.items()) if store == "vkusvill" else []
+        if rows:
             await progress.report("cart_link")
-        rows = list(quantities.items())
         for offset in range(0, len(rows), CART_SKU_LIMIT):
             group = dict(rows[offset : offset + CART_SKU_LIMIT])
             link = {"sku_ids": list(group), "url": None, "error": None}
@@ -352,6 +398,12 @@ class Shopper:
             payload
             | {
                 "source": source.model_dump(mode="json"),
+                "store": store,
+                "list_url": (
+                    share_url(self.metro_list_base_url, quantities)
+                    if store == "metro" and self.metro_list_base_url
+                    else None
+                ),
                 "cart_url": url,
                 "cart_links": links,
                 "link_error": link_error,
@@ -380,6 +432,7 @@ class Shopper:
         current = await self.store.get_object(user_id, "cart", cart_id)
         if current.status == "error":
             return current
+        store: StoreName = "metro" if current.data.get("store") == "metro" else "vkusvill"
         source = TypeAdapter(StoredCartSource).validate_python(current.data["source"])
         direct = isinstance(source, (SkusSource, StoredSkusSource))
         relevant = (
@@ -389,7 +442,11 @@ class Shopper:
                 request, [p["product_id"] for p in current.data["products"]]
             )
         )
-        mentioned = await self.store.mentioned_skus(request)
+        mentioned = (
+            await asyncio.to_thread(metro_cards, METRO_SKU.findall(request))
+            if store == "metro"
+            else await self.store.mentioned_skus(request)
+        )
         snapshots = {
             row["product_id"]: Product.model_validate(row["product"])
             for row in current.data["items"]
@@ -426,7 +483,7 @@ class Shopper:
             if isinstance(candidate, SkuCartRevision):
                 try:
                     data, issues, quantities = await self.assemble_skus(
-                        candidate.items, fixed_limits, current.data["items"]
+                        candidate.items, fixed_limits, current.data["items"], store=store
                     )
                 except IntegrationError as exc:
                     return Result.failed("INVALID_CART_QUANTITY", str(exc))
@@ -448,9 +505,12 @@ class Shopper:
                     products = aggregate(candidate.products)
                 except ValueError as exc:
                     return Result.failed("INVALID_CART_PRODUCTS", str(exc))
-                cached = await self.store.get_skus(
-                    [p.requested_sku_id for p in products if p.requested_sku_id]
-                )
+                ids = [p.requested_sku_id for p in products if p.requested_sku_id]
+                if store == "metro":
+                    looked_up = await asyncio.to_thread(metro_cards, ids)
+                    cached = {sku: card.priced_product() for sku, card in looked_up.items()}
+                else:
+                    cached = await self.store.get_skus([sku for sku in ids if not sku.startswith("metro:")])
                 chosen, problems = {}, {}
                 explicitly_unresolved = {p.product_id for p in candidate.unresolved}
                 for product in products:
@@ -472,7 +532,15 @@ class Shopper:
                 )
             if not issues or attempt:
                 return await self.save(
-                    user_id, operation_id, source, fixed_limits, data, issues, quantities, cart_id
+                    user_id,
+                    operation_id,
+                    source,
+                    fixed_limits,
+                    data,
+                    issues,
+                    quantities,
+                    cart_id,
+                    store=store,
                 )
             payload["candidate"] = candidate.model_dump(mode="json")
             payload["feedback"] = [issue.model_dump(mode="json") for issue in issues]
