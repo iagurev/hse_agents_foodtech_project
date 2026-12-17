@@ -29,7 +29,8 @@ function input(selector, value) {
 
 await click(".page-content button.secondary");
 await visible(".auth-form");
-const login = "WebKit-" + crypto.randomUUID();
+const ios = location.protocol === "kstolu:";
+const login = (ios ? "WebKit-" : "Android-") + crypto.randomUUID();
 function credentials() {
   input("[autocomplete=username]", login);
   input(".password-field input", "test-🫑");
@@ -53,7 +54,7 @@ if (document.cookie.includes("meal_session"))
   throw new Error("Cookie visible to JavaScript");
 if ((await fetch("/api/me")).status !== 200) throw new Error("Session missing");
 if (
-  await fetch("/api/test/redirect").then(
+  ios && await fetch("/api/test/redirect").then(
     () => true,
     () => false,
   )
@@ -95,13 +96,14 @@ omelet.click();
 await visible(".recipe-detail");
 location.hash += "&servings=1.5";
 await wait(() => el(".base-serving").innerText.includes("1,5"), "servings");
-await click(".page-header .secondary");
+const recipePath = location.hash;
+if (ios) await click(".page-header .secondary");
 await click("section[aria-busy] button");
 await wait(
   () => document.querySelectorAll(".store-price-result").length === 2,
   "two stores",
 );
-await click(".store-price-result .external-link");
+if (ios) await click(".store-price-result .external-link");
 await click('a[href="#/chat"]');
 await click('[aria-label="Настройки"]');
 await click(".logout");
@@ -112,4 +114,9 @@ await click(".segmented button:last-child");
 credentials();
 await click(".auth-form .primary");
 await visible(".composer textarea");
+if (!ios) {
+  location.hash = recipePath;
+  await visible(".recipe-detail");
+  await click(".page-header .secondary");
+}
 return true;

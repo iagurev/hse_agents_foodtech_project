@@ -4,6 +4,8 @@
 
 **iPhone** · [Проект Xcode](ios/KStolu.xcodeproj) · [Запуск и расходы](ios/README.md) · [Проверки и ограничения](docs/specs/active/ios.md). Клиент собирается из общей папки `frontend/`. В рецепте на iPhone есть пошаговый режим готовки.
 
+**Android** · [Проект Android Studio](android) · [Сборка APK, подключение и расходы](android/README.md) · [Проверки](docs/specs/active/android.md). Для Android 8.0+ доступны тот же интерфейс и нативный экран готовки.
+
 <table>
 <tr><th>Обсудить меню</th><th>Посмотреть план</th><th>Приготовить</th><th>Купить продукты</th></tr>
 <tr>

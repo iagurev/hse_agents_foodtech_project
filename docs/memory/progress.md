@@ -22,6 +22,8 @@
 
 17.12.2026 · [Клиент для iPhone](../../ios/README.md) включает сборку общей папки frontend, нативный режим готовки и обработку внешних ссылок. Прошли 299 Python-тестов, 5 frontend-тестов, Ruff, TypeScript/Vite, тест WebKit с FastAPI и сборка для Mac Catalyst. Проверены публичный MCP и браузерные сценарии каталога. [Матрица и незакрытые проверки](../specs/active/ios.md).
 
+17.12.2026 · [Клиент Android](../../android/README.md) собирает общий frontend в APK. На эмуляторе Android 16 прошли проверка с FastAPI, нативная готовка и переход к магазину. Прошли 4 теста Android, lintDebug, 6 тестов frontend, 299 Python-тестов и повторная проверка WebKit. Подпись Debug проверена, Release собран без подписи с примером хоста. [Матрица](../specs/active/android.md).
+
 ## Навигация
 
 - [Продуктовые решения](decisions.md) и [условия эксплуатации](known-issues.md).

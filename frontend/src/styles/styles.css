@@ -356,6 +356,13 @@ input::-webkit-inner-spin-button {
 .page-content {
   padding: 22px 22px 32px;
 }
+.connection-error {
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.connection-error .brand {
+  margin-bottom: 24px;
+}
 .section-intro {
   margin: 0 0 26px;
 }

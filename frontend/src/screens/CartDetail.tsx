@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { operationId } from '../operationId';
 import { Check, MessageCircle, Pencil, Trash2 } from 'lucide-react';
 import { api, ApiError, errorText, go, detailPath, money } from '../api';
 import type { Cart, Result, Discuss } from '../api';
@@ -20,7 +21,7 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [operation, setOperation] = useState(crypto.randomUUID());
+  const [operation, setOperation] = useState(operationId());
   const [conflict, setConflict] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -184,7 +185,7 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
                                   i.sku_id === row.sku_id ? { ...i, packages: e.target.value } : i,
                                 ),
                               );
-                              setOperation(crypto.randomUUID());
+                              setOperation(operationId());
                             }}
                           />
                         </label>
@@ -213,7 +214,7 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
                         aria-label={`Удалить ${item.product?.title || row.sku_id}`}
                         onClick={() => {
                           setItems(items.filter((i) => i.sku_id !== row.sku_id));
-                          setOperation(crypto.randomUUID());
+                          setOperation(operationId());
                         }}
                       >
                         <Trash2 size={18} />
@@ -238,7 +239,7 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
                         aria-label="Удалить нерешённую позицию"
                         onClick={() => {
                           setUnresolved(unresolved.filter((n) => n !== i));
-                          setOperation(crypto.randomUUID());
+                          setOperation(operationId());
                         }}
                       >
                         <Trash2 size={18} />
@@ -308,7 +309,7 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
                   className="secondary full"
                   onClick={() => {
                     setEditing(true);
-                    setOperation(crypto.randomUUID());
+                    setOperation(operationId());
                   }}
                 >
                   <Pencil size={17} />

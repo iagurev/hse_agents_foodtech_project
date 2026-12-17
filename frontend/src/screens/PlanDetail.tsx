@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { operationId } from '../operationId';
 import { MessageCircle, Pencil, ShoppingBag, Trash2 } from 'lucide-react';
 import {
   api,
@@ -27,7 +28,7 @@ export function PlanDetail({ id, back, discuss }: { id: string; back: string; di
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
-  const [operation, setOperation] = useState(crypto.randomUUID());
+  const [operation, setOperation] = useState(operationId());
   useEffect(() => {
     let alive = true;
     setResult(undefined);
@@ -184,7 +185,7 @@ export function PlanDetail({ id, back, discuss }: { id: string; back: string; di
                                 aria-label={`Удалить ${recipe?.title || meal.recipe_id}`}
                                 onClick={() => {
                                   setRows(rows.filter((r) => r.index !== row.index));
-                                  setOperation(crypto.randomUUID());
+                                  setOperation(operationId());
                                 }}
                               >
                                 <Trash2 size={18} />
@@ -247,7 +248,7 @@ export function PlanDetail({ id, back, discuss }: { id: string; back: string; di
                                       r.index === row.index ? { ...r, servings: e.target.value } : r,
                                     ),
                                   );
-                                  setOperation(crypto.randomUUID());
+                                  setOperation(operationId());
                                 }}
                               />
                             </label>
@@ -301,7 +302,7 @@ export function PlanDetail({ id, back, discuss }: { id: string; back: string; di
                   className="secondary full"
                   onClick={() => {
                     setEditing(true);
-                    setOperation(crypto.randomUUID());
+                    setOperation(operationId());
                   }}
                 >
                   <Pencil size={17} />

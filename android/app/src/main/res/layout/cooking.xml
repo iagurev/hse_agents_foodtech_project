@@ -1,0 +1,59 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:keepScreenOn="true">
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:paddingHorizontal="10dp" android:paddingVertical="4dp">
+        <ImageButton android:id="@+id/close" style="@style/IconAction"
+            android:src="@drawable/close" android:contentDescription="@string/close" />
+        <TextView style="@style/Text"
+            android:layout_width="0dp" android:layout_weight="1" android:gravity="center"
+            android:text="@string/brand" android:textColor="@color/green"
+            android:textStyle="bold" android:textSize="21sp" />
+        <ImageButton android:id="@+id/share" style="@style/IconAction"
+            android:src="@drawable/share" android:contentDescription="@string/share" />
+    </LinearLayout>
+    <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginHorizontal="22dp"
+        android:progressTint="@color/green" android:progressBackgroundTint="@color/mint" />
+    <ScrollView android:id="@+id/scroll"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:padding="22dp" android:orientation="vertical">
+            <TextView android:id="@+id/title" style="@style/Text"
+                android:textColor="#637165" android:textStyle="bold" />
+            <TextView android:id="@+id/step" style="@style/Text"
+                android:layout_marginTop="22dp" android:textColor="@color/green"
+                android:textStyle="bold" android:textSize="30sp" />
+            <TextView android:id="@+id/instruction" style="@style/Text"
+                android:layout_marginTop="16dp" android:textSize="23sp"
+                android:accessibilityLiveRegion="polite" android:lineSpacingExtra="6dp" />
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="26dp" android:orientation="vertical"
+                android:background="@drawable/rounded" android:paddingHorizontal="18dp">
+                <Button android:id="@+id/toggle"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:padding="0dp" android:gravity="start|center_vertical"
+                    android:textSize="18sp" android:textStyle="bold" />
+                <TextView android:id="@+id/servings" style="@style/Text"
+                    android:textSize="15sp" android:paddingBottom="16dp" />
+                <TextView android:id="@+id/ingredients" style="@style/Text"
+                    android:paddingBottom="16dp" android:lineSpacingExtra="8dp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="22dp" android:paddingVertical="16dp">
+        <Button android:id="@+id/previous" style="@style/Action"
+            android:layout_width="wrap_content" android:layout_height="match_parent"
+            android:background="@drawable/rounded" android:text="@string/previous" android:padding="14dp" />
+        <Button android:id="@+id/next" style="@style/Action"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="12dp" android:padding="16dp"
+            android:background="@drawable/rounded" android:backgroundTint="@color/green"
+            android:textColor="@android:color/white" android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

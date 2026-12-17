@@ -16,6 +16,7 @@ import '@fontsource/manrope/800.css';
 import { api, ApiError, errorText, go } from './api';
 import type { Me, ChatDraft, ObjectReference } from './api';
 import { Auth, Settings } from './screens/Profile';
+import { ServerButton } from './mobile';
 import { ChatScreen } from './screens/Chat';
 import { Collections } from './screens/Collections';
 import { CartDetail } from './screens/CartDetail';
@@ -74,11 +75,25 @@ function App() {
       {me === undefined ? (
         <>
           {error ? (
-            <div className="page-content">
+            <div className="page-content connection-error">
+              {window.kstoluServer && (
+                <div className="section-intro">
+                  <div className="brand">
+                    <Leaf size={25} strokeWidth={1.7} />
+                    <span>к столу</span>
+                  </div>
+                  <h1>Подключение к серверу</h1>
+                  <p>Текущий адрес — {location.origin}</p>
+                  {location.hostname === 'localhost' && (
+                    <p>Для запуска по Wi-Fi укажите адрес компьютера, на котором работает «К столу».</p>
+                  )}
+                </div>
+              )}
               <ErrorNote text={error} />
               <button className="secondary full" onClick={() => void load()}>
                 Повторить
               </button>
+              <ServerButton />
             </div>
           ) : (
             <Loading />

@@ -6,6 +6,7 @@ import { BackHeader, ErrorNote, ExternalLink, FoodImage, Loading, useRestoreScro
 import { mealTotals, ingredientAmount, cookingTime, servingDescription } from '../preview';
 import { Nutrition } from '../components/ui';
 import { RecipeStorePrices } from './RecipeStorePrices';
+import { cookingHandler } from '../mobile';
 
 function amountLabel(item: Recipe['ingredients'][number], servings: number) {
   const amount = ingredientAmount(item.amount == null ? null : item.amount * servings);
@@ -13,16 +14,13 @@ function amountLabel(item: Recipe['ingredients'][number], servings: number) {
 }
 
 function CookingButton({ recipe, servings }: { recipe: Recipe; servings: number }) {
-  const host = window as Window & {
-    webkit?: { messageHandlers?: { cook?: { postMessage: (recipe: object) => void } } };
-  };
-  const cook = host.webkit?.messageHandlers?.cook;
-  if (location.protocol !== 'kstolu:' || !cook || !recipe.steps.length) return null;
+  const cook = cookingHandler();
+  if (!cook || !recipe.steps.length) return null;
   return (
     <button
       className="secondary"
       onClick={() =>
-        cook.postMessage({
+        cook({
           title: recipe.title,
           servings: number(servings, 3),
           ingredients: recipe.ingredients.map((item) => `${item.name} — ${amountLabel(item, servings)}`),

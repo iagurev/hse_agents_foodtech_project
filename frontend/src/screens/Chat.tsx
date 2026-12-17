@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { operationId } from '../operationId';
 import {
   ArrowDown,
   ArrowRight,
@@ -194,7 +195,7 @@ export function ChatScreen({
         pending.text !== text ||
         JSON.stringify(pending.references) !== JSON.stringify(references)
       )
-        pending = { id: crypto.randomUUID(), text, references };
+        pending = { id: operationId(), text, references };
       localStorage.setItem(key, JSON.stringify(pending));
       const result = await api<{ turn_id: string; state: string }>(`/chats/${id}/turns`, 'POST', {
         turn_id: pending.id,
