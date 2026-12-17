@@ -1,6 +1,7 @@
 import json
 import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 
@@ -110,3 +111,48 @@ def test_full_assortment_deduplication_nullable_fields_and_resume(tmp_path: Path
         invalid_map = True
         assert importer.run_network_command(db, "discover", None, path) == 2
         assert importer.status(db) == report
+
+
+def test_sample_stops_at_unique_product_target_and_resumes(tmp_path: Path) -> None:
+    def card(url: str) -> dict:
+        requested.append(url)
+        name = url.rsplit("/", 1)[-1]
+        sku = "existing" if name.startswith("duplicate") else name
+        return {"state": "imported", "sku": sku, "title": name}
+
+    requested: list[str] = []
+    path = tmp_path / "metro.sqlite"
+    with sqlite3.connect(path) as db:
+        db.executescript(importer.SCHEMA)
+        importer.save_discovery(
+            db,
+            {
+                f"{ORIGIN}/products/{name}": None
+                for name in (
+                    "apple",
+                    "cheese",
+                    "coffee",
+                    "duplicate-1",
+                    "duplicate-2",
+                    "existing",
+                    "pasta",
+                    "shampoo",
+                    "water",
+                )
+            },
+        )
+        db.execute(
+            "UPDATE cards SET state = 'imported', sku = 'existing' WHERE url = ?",
+            (f"{ORIGIN}/products/existing",),
+        )
+        site = SimpleNamespace(card=card)
+        importer.collect(db, site, limit=1, target_products=3)
+        assert len(requested) == 1
+        importer.collect(db, site, limit=None, target_products=3)
+        assert db.execute("SELECT count(*) FROM assortment").fetchone()[0] == 3
+        assert len(requested) == len(set(requested))
+        assert f"{ORIGIN}/products/existing" not in requested
+        assert importer.status(db)["states"]["pending"] > 0
+        before = list(requested)
+        importer.collect(db, site, limit=None, target_products=3)
+        assert requested == before

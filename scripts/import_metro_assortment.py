@@ -10,6 +10,7 @@ from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, DecimalException
 from email.utils import parsedate_to_datetime
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
@@ -30,6 +31,8 @@ AVAILABILITY = re.compile(r"https?://schema\.org/([A-Za-z]+)\Z")
 MIN_INTERVAL = 1.0
 MAX_DOCUMENT = 24 * 1024 * 1024
 MAX_CARD = 3 * 1024 * 1024
+TARGET_PRODUCTS = 10_000
+SAMPLE_VERSION = b"metro-assortment-v1:"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cards (
@@ -51,6 +54,8 @@ CREATE TABLE IF NOT EXISTS cards (
     package_unit TEXT
 );
 CREATE INDEX IF NOT EXISTS cards_queue ON cards(url) WHERE current = 1 AND state = 'pending';
+CREATE TABLE IF NOT EXISTS sample_queue (sort_key BLOB NOT NULL, url TEXT PRIMARY KEY);
+CREATE INDEX IF NOT EXISTS sample_order ON sample_queue(sort_key, url);
 CREATE VIEW IF NOT EXISTS assortment AS
 SELECT sku, title, brand, price_kopecks, availability, package_amount, package_unit,
        coalesce(resolved_url, url) AS source_url, observed_at
@@ -320,6 +325,8 @@ def save_discovery(db: sqlite3.Connection, urls: dict[str, str | None]) -> None:
     :param urls: Полностью проверенный новый перечень
     """
     with db:
+        db.execute("DELETE FROM sample_queue")
+        db.execute("DELETE FROM metadata WHERE key = 'sample_prepared'")
         db.execute("UPDATE cards SET current = 0")
         db.executemany(
             "INSERT INTO cards(url, lastmod) VALUES (?, ?) ON CONFLICT(url) DO UPDATE SET "
@@ -332,12 +339,31 @@ def save_discovery(db: sqlite3.Connection, urls: dict[str, str | None]) -> None:
         )
 
 
-def collect(db: sqlite3.Connection, site: MetroSite, limit: int | None) -> None:
+def prepare_sample(db: sqlite3.Connection) -> None:
+    """Перемешивает ссылки со всей карты в устойчивом порядке по хешу URL.
+
+    :param db: Открытая база
+    """
+    if "sample_prepared" in metadata(db):
+        return
+    pending = db.execute("SELECT url FROM cards WHERE current = 1 AND state = 'pending'")
+    with db:
+        db.executemany(
+            "INSERT INTO sample_queue(sort_key, url) VALUES (?, ?)",
+            ((sha256(SAMPLE_VERSION + url.encode()).digest(), url) for (url,) in pending),
+        )
+        db.execute("INSERT INTO metadata VALUES ('sample_prepared', '1')")
+
+
+def collect(
+    db: sqlite3.Connection, site: MetroSite, limit: int | None, target_products: int | None = None
+) -> None:
     """Продолжает очередь, фиксируя итог каждой карточки отдельной транзакцией.
 
     :param db: Открытая база
     :param site: Клиент чтения карты и карточек
     :param limit: Число карточек за запуск либо None для всей очереди
+    :param target_products: Предел по уникальным SKU или карточкам без SKU
     """
     fields = (
         "state",
@@ -354,20 +380,35 @@ def collect(db: sqlite3.Connection, site: MetroSite, limit: int | None) -> None:
         "package_unit",
     )
     statement = "UPDATE cards SET " + ", ".join(f"{key} = :{key}" for key in fields) + " WHERE url = :url"
+    products: set[str] = set()
+    if target_products is not None:
+        products = {
+            key
+            for (key,) in db.execute(
+                "SELECT coalesce(sku, url) FROM cards WHERE current = 1 AND state = 'imported'"
+            )
+        }
+        prepare_sample(db)
     count = 0
-    while limit is None or count < limit:
-        row = db.execute(
-            "SELECT url FROM cards WHERE current = 1 AND state = 'pending' ORDER BY url LIMIT 1"
-        ).fetchone()
+    while (limit is None or count < limit) and (target_products is None or len(products) < target_products):
+        if target_products is None:
+            row = db.execute(
+                "SELECT url FROM cards WHERE current = 1 AND state = 'pending' ORDER BY url LIMIT 1"
+            ).fetchone()
+        else:
+            row = db.execute("SELECT url FROM sample_queue ORDER BY sort_key, url LIMIT 1").fetchone()
         if row is None:
             return
         url = row[0]
         result = site.card(url)
         with db:
             db.execute(statement, {key: result.get(key) for key in fields} | {"url": url})
+            db.execute("DELETE FROM sample_queue WHERE url = ?", (url,))
+        if result["state"] == "imported":
+            products.add(result.get("sku") or url)
         count += 1
         if count % 250 == 0:
-            logger.info("METRO assortment import advanced", processed=count)
+            logger.info("METRO assortment import advanced", processed=count, unique_products=len(products))
 
 
 def status(db: sqlite3.Connection) -> dict:
@@ -377,13 +418,21 @@ def status(db: sqlite3.Connection) -> dict:
     :return: Отчёт без запросов к магазину
     """
     counts = dict(db.execute("SELECT state, count(*) FROM cards WHERE current = 1 GROUP BY state"))
-    unique, priced = db.execute("SELECT count(*), count(price_kopecks) FROM assortment").fetchone()
+    unique, priced, brands = db.execute(
+        "SELECT count(*), count(price_kopecks), count(DISTINCT brand) FROM assortment"
+    ).fetchone()
+    state = metadata(db)
+    target = int(state.pop("target_products", TARGET_PRODUCTS))
+    state.pop("sample_prepared", None)
     return {
         "source_urls": sum(counts.values()),
         "states": counts,
         "products": unique,
         "with_price": priced,
-        **metadata(db),
+        "brands": brands,
+        "target_products": target,
+        "remaining_products": max(target - unique, 0),
+        **state,
     }
 
 
@@ -398,27 +447,65 @@ def main() -> int:
     subcommands.add_parser("status")
     loader = subcommands.add_parser("collect")
     loader.add_argument("--limit", type=int)
+    loader.add_argument("--target-products", type=int, default=TARGET_PRODUCTS)
+    loader.add_argument("--wait", action="store_true", help="Продолжать после временных сетевых пауз")
     args = parser.parse_args()
-    if args.command == "collect" and args.limit is not None and args.limit < 1:
-        parser.error("--limit должен быть больше нуля")
+    if args.command == "collect":
+        if args.limit is not None and args.limit < 1:
+            parser.error("--limit должен быть больше нуля")
+        if args.target_products < 1:
+            parser.error("--target-products должен быть больше нуля")
+        if args.wait and args.limit is not None:
+            parser.error("--wait используется без ограничения числа запросов на запуск")
     args.db.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(args.db, timeout=5)) as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.executescript(SCHEMA)
         exit_code = 0
         if args.command != "status":
-            exit_code = run_network_command(db, args.command, getattr(args, "limit", None), args.db)
+            previous = -1
+            stagnant = 0
+            while True:
+                exit_code = run_network_command(
+                    db,
+                    args.command,
+                    getattr(args, "limit", None),
+                    args.db,
+                    getattr(args, "target_products", None),
+                )
+                if exit_code != 2 or not getattr(args, "wait", False):
+                    break
+                report = status(db)
+                until = report.get("cooldown_until")
+                if not until or report.get("blocked"):
+                    break
+                stagnant = stagnant + 1 if report["products"] == previous else 0
+                if stagnant >= 3:
+                    logger.error("METRO assortment made no progress after three pauses")
+                    break
+                previous = report["products"]
+                delay = (datetime.fromisoformat(until) - datetime.now(UTC)).total_seconds()
+                logger.info("Waiting before resuming METRO assortment import", until=until)
+                time.sleep(max(1, delay))
+        if args.command == "collect" and exit_code == 0 and args.limit is None:
+            report = status(db)
+            if report["remaining_products"]:
+                logger.error("No METRO assortment candidates remain before reaching the target")
+                exit_code = 3
         print(json.dumps(status(db), ensure_ascii=False))
         return exit_code
 
 
-def run_network_command(db: sqlite3.Connection, command: str, limit: int | None, path: Path) -> int:
+def run_network_command(
+    db: sqlite3.Connection, command: str, limit: int | None, path: Path, target_products: int | None = None
+) -> int:
     """Защищает очередь от параллельных запусков и сохраняет остановки.
 
     :param db: Открытая база
     :param command: Операция обнаружения или загрузки
     :param limit: Лимит загрузки карточек
     :param path: Путь базы для блокировки одного сетевого процесса
+    :param target_products: Размер выборки для команды collect
     :return: Код завершения команды
     """
     import fcntl
@@ -439,6 +526,13 @@ def run_network_command(db: sqlite3.Connection, command: str, limit: int | None,
         if command == "collect" and not state.get("discovered_at"):
             logger.error("Run METRO assortment discovery before collecting cards")
             return 2
+        if command == "collect" and target_products is not None:
+            with db:
+                db.execute(
+                    "INSERT OR REPLACE INTO metadata VALUES ('target_products', ?)", (str(target_products),)
+                )
+            if status(db)["remaining_products"] == 0:
+                return 0
         with db:
             db.execute("DELETE FROM metadata WHERE key IN ('cooldown_until', 'paused_reason')")
         try:
@@ -449,7 +543,7 @@ def run_network_command(db: sqlite3.Connection, command: str, limit: int | None,
                 if command == "discover":
                     save_discovery(db, site.discover())
                 else:
-                    collect(db, site, limit)
+                    collect(db, site, limit, target_products)
         except Paused as exc:
             with db:
                 db.execute("INSERT OR REPLACE INTO metadata VALUES ('paused_reason', ?)", (str(exc),))
