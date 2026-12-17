@@ -1,11 +1,40 @@
 import { useEffect, useState } from 'react';
-import { Clock3, MessageCircle } from 'lucide-react';
+import { ChefHat, Clock3, MessageCircle } from 'lucide-react';
 import { api, difficulties, errorText, money, number } from '../api';
 import type { Recipe, Discuss } from '../api';
 import { BackHeader, ErrorNote, ExternalLink, FoodImage, Loading, useRestoreScroll } from '../components/ui';
 import { mealTotals, ingredientAmount, cookingTime, servingDescription } from '../preview';
 import { Nutrition } from '../components/ui';
 import { RecipeStorePrices } from './RecipeStorePrices';
+
+function amountLabel(item: Recipe['ingredients'][number], servings: number) {
+  const amount = ingredientAmount(item.amount == null ? null : item.amount * servings);
+  return `${amount} ${{ g: 'г', ml: 'мл', pcs: 'шт.' }[item.unit] || item.unit}`;
+}
+
+function CookingButton({ recipe, servings }: { recipe: Recipe; servings: number }) {
+  const host = window as Window & {
+    webkit?: { messageHandlers?: { cook?: { postMessage: (recipe: object) => void } } };
+  };
+  const cook = host.webkit?.messageHandlers?.cook;
+  if (location.protocol !== 'kstolu:' || !cook || !recipe.steps.length) return null;
+  return (
+    <button
+      className="secondary"
+      onClick={() =>
+        cook.postMessage({
+          title: recipe.title,
+          servings: number(servings, 3),
+          ingredients: recipe.ingredients.map((item) => `${item.name} — ${amountLabel(item, servings)}`),
+          steps: recipe.steps,
+        })
+      }
+    >
+      <ChefHat size={18} />
+      Готовить
+    </button>
+  );
+}
 
 export function RecipeDetail({
   id,
@@ -32,7 +61,9 @@ export function RecipeDetail({
   useRestoreScroll(Boolean(recipe));
   return (
     <>
-      <BackHeader title="Рецепт" back={back} />
+      <BackHeader title="Рецепт" back={back}>
+        {recipe && <CookingButton recipe={recipe} servings={servings} />}
+      </BackHeader>
       <ErrorNote text={error} />
       {!recipe ? (
         !error && <Loading />
@@ -57,10 +88,7 @@ export function RecipeDetail({
                 {recipe.ingredients.map((i, index) => (
                   <li key={`${i.product_id}:${index}`}>
                     <span>{i.name}</span>
-                    <strong>
-                      {ingredientAmount(i.amount == null ? null : i.amount * servings)}{' '}
-                      {{ g: 'г', ml: 'мл', pcs: 'шт.' }[i.unit] || i.unit}
-                    </strong>
+                    <strong>{amountLabel(i, servings)}</strong>
                   </li>
                 ))}
               </ul>

@@ -73,12 +73,15 @@ function App() {
     <div className="app-shell">
       {me === undefined ? (
         <>
-          <Loading />
-          <ErrorNote text={error} />
-          {error && (
-            <button className="secondary" onClick={() => void load()}>
-              Повторить
-            </button>
+          {error ? (
+            <div className="page-content">
+              <ErrorNote text={error} />
+              <button className="secondary full" onClick={() => void load()}>
+                Повторить
+              </button>
+            </div>
+          ) : (
+            <Loading />
           )}
         </>
       ) : !me ? (

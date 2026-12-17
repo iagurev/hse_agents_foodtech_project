@@ -383,6 +383,14 @@ input::-webkit-inner-spin-button {
   letter-spacing: -0.02em;
   font-weight: 700;
 }
+/* Prevent automatic zoom on focus in iPhone WebKit. */
+@supports (-webkit-touch-callout: none) {
+  .app-shell input,
+  .app-shell textarea,
+  .app-shell select {
+    font-size: 16px;
+  }
+}
 .inline {
   display: flex;
   align-items: center;

@@ -1,0 +1,5 @@
+// Set KSTOLU_HOST in Local.xcconfig or on the xcodebuild command line.
+// Host[:port] only. Supplying a host always enables HTTPS.
+KSTOLU_HOST =
+PRODUCT_BUNDLE_IDENTIFIER = ru.kstolu.meals
+#include? "Local.xcconfig"
