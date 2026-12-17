@@ -227,6 +227,16 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
+.store-price-result {
+  margin-top: 20px;
+}
+.store-price-item > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.store-price-item > div > strong {
+  white-space: normal;
+}
 .steps {
   list-style: none;
   padding: 0;

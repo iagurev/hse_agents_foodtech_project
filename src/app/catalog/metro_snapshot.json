@@ -1,0 +1,60 @@
+{
+  "store": "metro",
+  "observed_at": "2026-12-17T13:53:44Z",
+  "offers": [
+    {
+      "product_id": "product_1a2d1751532e",
+      "sku": "120594",
+      "title": "METRO Chef Грибы шампиньоны мини, 250г",
+      "price_rub": 129.0,
+      "package_amount": 250.0,
+      "package_unit": "g",
+      "source_url": "https://online.metro-cc.ru/products/shampinony-metro-chef-mini-250g"
+    },
+    {
+      "product_id": "product_5080f64e5d37",
+      "sku": "254566",
+      "title": "METRO Chef Яйцо куриное Экстра С1, 20шт",
+      "price_rub": 286.0,
+      "package_amount": 20.0,
+      "package_unit": "pcs",
+      "source_url": "https://online.metro-cc.ru/products/20sht-yaytso-kurinoe-s1-metro-chef-ekstra"
+    },
+    {
+      "product_id": "product_5b67906812f9",
+      "sku": "130339",
+      "title": "Соль Илецкая соль, 1кг",
+      "price_rub": 24.9,
+      "package_amount": 1000.0,
+      "package_unit": "g",
+      "source_url": "https://online.metro-cc.ru/products/ileckaya-1kg"
+    },
+    {
+      "product_id": "product_vvcat_be8fb13f86f23a6463",
+      "sku": "131640",
+      "title": "METRO Chef Масло сливочное Традиционное ГОСТ 82.5%, 180г",
+      "price_rub": 161.0,
+      "package_amount": 180.0,
+      "package_unit": "g",
+      "source_url": "https://online.metro-cc.ru/products/180g-maslo-slivochn-825-metro-chef-trad-bzmzh"
+    },
+    {
+      "product_id": "product_vvcat_5f47d32d68238aeecd",
+      "sku": "241097",
+      "title": "Молоко Простоквашино пастеризованное 2.5%, 930мл",
+      "price_rub": 99.9,
+      "package_amount": 930.0,
+      "package_unit": "ml",
+      "source_url": "https://online.metro-cc.ru/products/moloko-prostokvashino-pasterizovannoye-2-5-930ml"
+    },
+    {
+      "product_id": "product_vvcat_e3cb9fe1d702d0efbb",
+      "sku": "115667",
+      "title": "METRO Chef Горошек зеленый быстрозамороженный, 400г",
+      "price_rub": 134.0,
+      "package_amount": 400.0,
+      "package_unit": "g",
+      "source_url": "https://online.metro-cc.ru/products/400g-goroshek-metro-chef-zelenyj"
+    }
+  ]
+}

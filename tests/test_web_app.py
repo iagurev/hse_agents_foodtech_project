@@ -14,9 +14,10 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
+from app.catalog.market_snapshot import MetroOffer, MetroSnapshot
 from app.config import Config
 from app.integrations.vkusvill import IntegrationError
-from app.models import CartLimits, PlanDraft, PlanLimits, Result, SkuAmount, SkusSource
+from app.models import CartLimits, PlanDraft, PlanLimits, Product, Result, SkuAmount, SkusSource
 from app.planning.calculations import evaluate
 from app.shopping.service import Shopper
 from app.web.contracts import Profile
@@ -120,6 +121,60 @@ async def chat(web):
 async def complete(web, cid):
     await web.app.state.runs.tasks[cid]
     return (await web.client.get(f"/api/chats/{cid}/messages")).json()
+
+
+async def test_store_comparison_isolates_store_skus_and_rounds_packages(web, monkeypatch):
+    path = "/api/recipes/r1/store-prices"
+    response = await web.client.get(path)
+    assert response.status_code == 200
+    assert all(
+        row["matched"] == 0 and row["subtotal_rub"] is None and row["items"][0]["product"] is None
+        for row in response.json()["stores"]
+    )
+
+    snapshot = MetroSnapshot(
+        observed_at="2026-12-17T14:00:00Z",
+        offers=[
+            MetroOffer(
+                product_id="oats",
+                sku="42",
+                title="Овёс, 70 г",
+                price_rub=25.5,
+                package_amount=70,
+                package_unit="g",
+                source_url="https://online.metro-cc.ru/products/oats-70g",
+            )
+        ],
+    )
+    monkeypatch.setattr("app.shopping.comparison.load_metro_snapshot", lambda: snapshot)
+    metro_only = (await web.client.get(path, params={"servings": 2})).json()["stores"]
+    assert [(row["matched"], row["subtotal_rub"]) for row in metro_only] == [(0, None), (1, 51.0)]
+
+    async def linked_skus(product_id):
+        assert product_id == "oats"
+        return [
+            Product(
+                sku_id="42",
+                title="Овсяные хлопья ВкусВилл",
+                price_rub=40,
+                package_amount=100,
+                package_unit="g",
+                source_url="https://vkusvill.ru/goods/oats.html",
+            )
+        ]
+
+    monkeypatch.setattr(web.catalog, "linked_skus", linked_skus)
+    response = await web.client.get(path, params={"servings": 2})
+    assert response.status_code == 200
+    rows = response.json()["stores"]
+    assert [(row["store"], row["subtotal_rub"]) for row in rows] == [("vkusvill", 40), ("metro", 51)]
+    vv, metro = [row["items"][0]["product"] for row in rows]
+    assert (vv["sku_id"], vv["quantity"], metro["sku_id"], metro["quantity"]) == ("42", 1, "metro:42", 2)
+    assert metro["url"] == snapshot.offers[0].source_url and metro["price_observed_at"].startswith(
+        "2026-12-17"
+    )
+    assert (await web.client.get(path, params={"servings": 0})).status_code == 422
+    assert (await web.client.get("/api/recipes/missing/store-prices")).status_code == 404
 
 
 async def test_registration_cookie_origin_and_isolation(web):

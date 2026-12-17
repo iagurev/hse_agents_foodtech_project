@@ -53,9 +53,11 @@
 
 При замене магазинного варианта ингредиента сохраняются исходные product_id, amount и recipe_ids, меняется SKU. Неизменённые позиции сохраняют подтверждённый выбор даже у старых корзин с null в products[].requested_sku_id; явно нерешённая позиция не восстанавливается автоматически.
 
+**CART-COMPARE-001.** Страница рецепта оценивает покупку на выбранное число порций отдельно по опубликованным снимкам ВкусВилла и METRO. Для каждого ингредиента видны выбранный товар, дата цены и расчёт фасовки либо явный пропуск. Частичная сумма помечается отдельно. Просмотр сравнения не сохраняет корзину и не обращается к магазину.
+
 ## Проверка
 
-Команда: `uv run python -m pytest -q`. Последний общий результат — **289 passed**. Матрица относится к перечисленным контрактам; содержательная проверка диалога выполняется отдельными модельными сценариями.
+Команда: `uv run python -m pytest -q`. Последний общий результат — **296 passed**. Матрица относится к перечисленным контрактам; содержательная проверка диалога выполняется отдельными модельными сценариями.
 
 | Требования | Автоматические проверки | Результат |
 |---|---|---|
@@ -63,6 +65,7 @@
 | AGENT-TOOLS-001, AGENT-LIMITS-001, PLAN-METRICS-001, PLAN-VALIDATION-001, PLAN-REPAIR-001 | [Контракты и меню](../../../tests/test_contracts_planning.py), [ориентир энергии](../../../tests/test_energy.py) | covered |
 | RECIPE-DATA-001, PLAN-GENERATION-001, RECIPE-SEARCH-001 | [Каталоги](../../../tests/test_catalog_files.py), [проекция](../../../tests/test_planning_projection.py), [поиск](../../../tests/test_retrieval.py) | covered |
 | CART-BUILD-001, OBJECT-EDIT-001 | [Источники покупки](../../../tests/test_cart_sources.py), [расчёты](../../../tests/test_shopping.py), [редакторы](../../../tests/test_editing.py), [MCP](../../../tests/test_vkusvill.py) | covered |
+| CART-COMPARE-001 | [Импорт каталога METRO](../../../tests/test_metro_import.py), [сравнение в API](../../../tests/test_web_app.py) | covered |
 | AGENT-CONTEXT-001, COMPACT-001…005 | [Сжатие](../../../tests/test_compaction.py), [счётчик](../../../tests/test_tokens.py), [SDK-протокол](../../../tests/test_provider.py) | covered |
 | AGENT-PROMPTS-001, AGENT-STRUCTURE-001 | `uv build`, проверка семи ресурсов и схем инструментов; [референсы](../../technical/architecture.md#промпты-и-основания) | manual |
 

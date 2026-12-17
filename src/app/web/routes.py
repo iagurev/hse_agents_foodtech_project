@@ -1,7 +1,8 @@
 import asyncio
+from typing import Annotated
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from loguru import logger
 
@@ -9,6 +10,7 @@ from app.assistant.tools import RecipeQuery, RecipeSearchResult
 from app.catalog.store import Catalog
 from app.config import Config
 from app.models import Result
+from app.shopping.comparison import RecipeComparison, compare_recipe
 from app.web.contracts import (
     CartEdit,
     ChatUpdate,
@@ -259,6 +261,17 @@ def register_routes(app: FastAPI, config: Config, store: WebStore, catalog: Cata
             media_type=mime,
             headers={"Cache-Control": f"private, max-age={config.image_cache_seconds}"},
         )
+
+    @app.get("/api/recipes/{recipe_id}/store-prices")
+    async def recipe_store_prices(
+        recipe_id: str,
+        servings: Annotated[float, Query(gt=0, le=50, allow_inf_nan=False)] = 1,
+        uid: str = Depends(user),
+    ) -> RecipeComparison:
+        value = await compare_recipe(catalog, recipe_id, servings)
+        if value is None:
+            raise HTTPException(404, "Рецепт не найден")
+        return value
 
     @app.get("/api/recipes/{recipe_id}")
     async def recipe(recipe_id: str, uid: str = Depends(user)) -> dict:

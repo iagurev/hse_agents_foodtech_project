@@ -100,6 +100,28 @@ export type RecipeSummary = Pick<
   Recipe,
   'recipe_id' | 'title' | 'image_url' | 'total_minutes' | 'difficulty' | 'cost'
 >;
+export interface RecipeComparison {
+  stores: {
+    store: 'vkusvill' | 'metro';
+    matched: number;
+    subtotal_rub: number | null;
+    items: {
+      product_id: string;
+      name: string;
+      product: {
+        title: string;
+        url: string | null;
+        quantity: number;
+        sale_unit: 'kg' | 'l' | null;
+        package_amount: number | null;
+        package_unit: string | null;
+        price_observed_at: string | null;
+        conversion_estimated: boolean;
+        cost_rub: number;
+      } | null;
+    }[];
+  }[];
+}
 export interface RecipeSearchLimits {
   exclude_products: string[] | null;
   forbidden_equipment: string[] | null;

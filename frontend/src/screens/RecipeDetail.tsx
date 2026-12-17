@@ -5,6 +5,7 @@ import type { Recipe, Discuss } from '../api';
 import { BackHeader, ErrorNote, ExternalLink, FoodImage, Loading, useRestoreScroll } from '../components/ui';
 import { mealTotals, ingredientAmount, cookingTime, servingDescription } from '../preview';
 import { Nutrition } from '../components/ui';
+import { RecipeStorePrices } from './RecipeStorePrices';
 
 export function RecipeDetail({
   id,
@@ -64,6 +65,7 @@ export function RecipeDetail({
                 ))}
               </ul>
             </section>
+            <RecipeStorePrices key={`${id}:${servings}`} id={id} servings={servings} />
             <section>
               <h2>Как приготовить</h2>
               <ol className="steps">
