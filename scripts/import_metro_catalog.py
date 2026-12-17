@@ -1,8 +1,6 @@
 import argparse
 import json
-import re
 from datetime import UTC, datetime
-from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import sleep
@@ -12,35 +10,12 @@ import httpx
 from loguru import logger
 
 from app.catalog.market_snapshot import METRO_PRODUCT_URL, MetroOffer, MetroSnapshot
+from app.catalog.metro_cards import ProductMarkup, parse_package
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_URL = "https://online.metro-cc.ru"
 USER_AGENT = "HSE-Foodtech-Catalog/1.0"
 MAX_PAGE_SIZE = 3 * 1024 * 1024
-PACKAGE = re.compile(r"(?<!\d)(\d+(?:[.,]\d+)?)\s*(кг|мл|шт\.?|г|л)\s*$", re.I)
-MULTIPACK = re.compile(r"\d\s*[xх×*]\s*\d", re.I)
-
-
-class StructuredData(HTMLParser):
-    """Извлекает JSON-LD без запуска JavaScript."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.parts: list[str] | None = None
-        self.blocks: list[str] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "script" and dict(attrs).get("type") == "application/ld+json":
-            self.parts = []
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "script" and self.parts is not None:
-            self.blocks.append("".join(self.parts))
-            self.parts = None
-
-    def handle_data(self, data: str) -> None:
-        if self.parts is not None:
-            self.parts.append(data)
 
 
 def parse_card(html: str, product_id: str, url: str) -> MetroOffer:
@@ -51,13 +26,11 @@ def parse_card(html: str, product_id: str, url: str) -> MetroOffer:
     :param url: Адрес считанной карточки
     :return: Предложение; сложные фасовки и отсутствующие цены отклоняются
     """
-    parser = StructuredData()
+    parser = ProductMarkup()
     parser.feed(html)
-    cards = [json.loads(block) for block in parser.blocks]
-    products = [card for card in cards if isinstance(card, dict) and card.get("@type") == "Product"]
-    if len(products) != 1:
+    if len(parser.products) != 1:
         raise ValueError(f"Ожидалась одна карточка Product: {url}")
-    card = products[0]
+    card = parser.products[0]
     title, sku, offer = card.get("name"), card.get("sku"), card.get("offers")
     if not isinstance(title, str) or type(sku) not in (int, str):
         raise ValueError(f"В карточке отсутствует название или артикул: {url}")
@@ -68,13 +41,10 @@ def parse_card(html: str, product_id: str, url: str) -> MetroOffer:
         or type(offer.get("price")) not in (int, float, str)
     ):
         raise ValueError(f"В карточке нет доступного предложения с ценой в рублях: {url}")
-    package = PACKAGE.search(title)
-    if not package or MULTIPACK.search(title):
+    package = parse_package(title)
+    if not package:
         raise ValueError(f"Не удалось однозначно определить фасовку: {url}")
-    count, source_unit = package.groups()
-    source_unit = source_unit.lower().rstrip(".")
-    unit = {"кг": "g", "г": "g", "л": "ml", "мл": "ml", "шт": "pcs"}[source_unit]
-    amount = float(count.replace(",", ".")) * (1000 if source_unit in {"кг", "л"} else 1)
+    amount, unit = package
     return MetroOffer(
         product_id=product_id,
         sku=str(sku),
