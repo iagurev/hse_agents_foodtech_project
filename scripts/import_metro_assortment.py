@@ -31,7 +31,7 @@ AVAILABILITY = re.compile(r"https?://schema\.org/([A-Za-z]+)\Z")
 MIN_INTERVAL = 1.0
 MAX_DOCUMENT = 24 * 1024 * 1024
 MAX_CARD = 3 * 1024 * 1024
-TARGET_PRODUCTS = 10_000
+TARGET_PRODUCTS = 5_000
 SAMPLE_VERSION = b"metro-assortment-v1:"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
