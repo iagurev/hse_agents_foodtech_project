@@ -76,6 +76,10 @@ class Paused(RuntimeError):
         self.until = until
 
 
+class CardUnavailable(RuntimeError):
+    """Временный сбой отдельной карточки без указания о паузе от сайта."""
+
+
 def retry_until(value: str | None, minimum_seconds: int) -> datetime:
     """Выбирает более поздний срок из паузы клиента и Retry-After сервера.
 
@@ -144,15 +148,23 @@ class MetroSite:
         time.sleep(max(0.0, self.next_request - time.monotonic()))
         self.next_request = time.monotonic() + self.interval
         self.client.cookies.clear()
+        is_card = PRODUCT_URL.fullmatch(url) is not None
         try:
             with self.client.stream("GET", url) as response:
                 status = response.status_code
+                retry_after = response.headers.get("Retry-After")
                 if status in {401, 403, 451}:
                     raise Paused(f"HTTP {status}", None)
+                if is_card and status in {502, 504} and retry_after is None:
+                    raise CardUnavailable(f"HTTP {status}")
                 if status in {408, 429} or status >= 500:
                     minimum = 3600 if status == 429 else 900
-                    raise Paused(f"HTTP {status}", retry_until(response.headers.get("Retry-After"), minimum))
+                    raise Paused(f"HTTP {status}", retry_until(retry_after, minimum))
                 yield response
+        except httpx.ReadTimeout as exc:
+            if is_card:
+                raise CardUnavailable(type(exc).__name__) from exc
+            raise Paused(type(exc).__name__, retry_until(None, 900)) from exc
         except httpx.RequestError as exc:
             raise Paused(type(exc).__name__, retry_until(None, 900)) from exc
 
@@ -390,6 +402,7 @@ def collect(
         }
         prepare_sample(db)
     count = 0
+    failing_cards = 0
     while (limit is None or count < limit) and (target_products is None or len(products) < target_products):
         if target_products is None:
             row = db.execute(
@@ -400,7 +413,18 @@ def collect(
         if row is None:
             return
         url = row[0]
-        result = site.card(url)
+        try:
+            result = site.card(url)
+            failing_cards = 0
+        except CardUnavailable as exc:
+            failing_cards += 1
+            if target_products is None or failing_cards >= 3:
+                raise Paused(str(exc), retry_until(None, 900)) from exc
+            result = {
+                "state": "unparsed",
+                "reason": f"temporary_card_failure: {exc}",
+                "observed_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            }
         with db:
             db.execute(statement, {key: result.get(key) for key in fields} | {"url": url})
             db.execute("DELETE FROM sample_queue WHERE url = ?", (url,))

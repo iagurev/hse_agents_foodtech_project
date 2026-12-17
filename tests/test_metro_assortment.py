@@ -156,3 +156,24 @@ def test_sample_stops_at_unique_product_target_and_resumes(tmp_path: Path) -> No
         before = list(requested)
         importer.collect(db, site, limit=None, target_products=3)
         assert requested == before
+
+
+def test_sample_continues_after_isolated_card_failure(tmp_path: Path) -> None:
+    def card(url: str) -> dict:
+        if not requested:
+            requested.append(url)
+            raise importer.CardUnavailable("HTTP 502")
+        requested.append(url)
+        return {"state": "imported", "sku": "42", "title": "Соль, 1 кг"}
+
+    requested: list[str] = []
+    with sqlite3.connect(tmp_path / "metro.sqlite") as db:
+        db.executescript(importer.SCHEMA)
+        importer.save_discovery(
+            db, {f"{ORIGIN}/products/a": None, f"{ORIGIN}/products/b": None, f"{ORIGIN}/products/c": None}
+        )
+        importer.collect(db, SimpleNamespace(card=card), limit=None, target_products=1)
+        assert importer.status(db)["states"] == {"imported": 1, "pending": 1, "unparsed": 1}
+        assert db.execute("SELECT reason FROM cards WHERE url = ?", (requested[0],)).fetchone() == (
+            "temporary_card_failure: HTTP 502",
+        )
