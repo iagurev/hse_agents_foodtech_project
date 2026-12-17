@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">К столу</string>
+    <string name="brand">к столу</string>
+    <string name="close">Закрыть</string>
+    <string name="share">Поделиться рецептом</string>
+    <string name="step">Шаг %1$d из %2$d</string>
+    <string name="portions">Порций: %1$s</string>
+    <string name="ingredients">Ингредиенты</string>
+    <string name="ingredients_toggle">Ингредиенты\u2002%1$s</string>
+    <string name="previous">Назад</string>
+    <string name="next">Следующий шаг</string>
+    <string name="finish">Готово</string>
+    <string name="server">Сервер приложения</string>
+    <string name="server_hint">Введите адрес своего сервера. Для HTTP в локальной сети используйте только тестовые данные.</string>
+    <string name="invalid_server">Нужен адрес HTTPS или локальный HTTP без пути, например http://192.168.1.5:8080</string>
+    <string name="connect">Подключиться</string>
+    <string name="cancel">Отмена</string>
+    <string name="default_server">Сбросить</string>
+    <string name="no_browser">Нет приложения для открытия ссылки</string>
+    <string name="bad_recipe">Не удалось открыть рецепт</string>
+</resources>

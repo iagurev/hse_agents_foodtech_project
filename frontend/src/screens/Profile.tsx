@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Leaf, LogOut } from 'lucide-
 import { api, ApiError, activities, budgetLabel, budgets, difficulties, errorText, goals } from '../api';
 import type { Me, Profile } from '../api';
 import { BackHeader, ErrorNote, Sheet } from '../components/ui';
+import { ServerButton } from '../mobile';
 
 export function ProfileForm({
   value,
@@ -355,6 +356,7 @@ export function Auth({ done }: { done: (me: Me) => void }) {
           <br />
           Больше удовольствия от еды.
         </p>
+        <ServerButton />
       </div>
       <div hidden={step !== 1}>
         <ErrorNote text={error} />

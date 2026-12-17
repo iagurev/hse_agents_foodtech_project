@@ -356,6 +356,13 @@ input::-webkit-inner-spin-button {
 .page-content {
   padding: 22px 22px 32px;
 }
+.connection-error {
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.connection-error .brand {
+  margin-bottom: 24px;
+}
 .section-intro {
   margin: 0 0 26px;
 }
@@ -382,6 +389,14 @@ input::-webkit-inner-spin-button {
   font-size: 16px;
   letter-spacing: -0.02em;
   font-weight: 700;
+}
+/* Prevent automatic zoom on focus in iPhone WebKit. */
+@supports (-webkit-touch-callout: none) {
+  .app-shell input,
+  .app-shell textarea,
+  .app-shell select {
+    font-size: 16px;
+  }
 }
 .inline {
   display: flex;
