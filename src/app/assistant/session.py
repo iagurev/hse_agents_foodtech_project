@@ -56,7 +56,7 @@ class Session:
         self.retriever = retriever
         self.planner, self.shopper = (
             Planner(store, catalog, generator),
-            Shopper(store, catalog, products, generator, config.metro_list_base_url),
+            Shopper(store, catalog, products, generator, config.metro_list_base_url, config.metro_mcp_url),
         )
         self.locks: dict[str, asyncio.Lock] = {}
 
@@ -141,6 +141,7 @@ class Session:
                 compaction,
                 self.retriever,
                 emit,
+                metro_mcp=self.shopper.metro_mcp,
             )
             usage = usage if usage is not None else RunUsage()
             started = time.monotonic()

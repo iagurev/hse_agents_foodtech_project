@@ -653,6 +653,11 @@ async def search_products(ctx: RunContext[Context], args: ProductQuery) -> Produ
             return []
 
     async def metro() -> list[ProductMatch]:
+        client = getattr(ctx.deps, "metro_mcp", None)
+        if client and 0 < len(args.query.strip()) <= 160:
+            rows = await client.matches("metro_search_products", {"query": args.query})
+            if rows is not None:
+                return rows
         try:
             return await asyncio.to_thread(search_metro, args.query)
         except (OSError, ValueError):
@@ -694,6 +699,11 @@ class ProductAnalogsResult(ToolResult[list[Product | ProductMatch]]):
 
 async def get_product_analogs(ctx: RunContext[Context], args: SkuId) -> ProductAnalogsResult:
     if args.sku_id.startswith("metro:"):
+        client = getattr(ctx.deps, "metro_mcp", None)
+        if client:
+            rows = await client.matches("metro_product_analogs", {"sku_id": args.sku_id})
+            if rows is not None:
+                return ProductAnalogsResult(data=rows)
         try:
             return ProductAnalogsResult(data=await asyncio.to_thread(metro_analogs, args.sku_id))
         except LookupError as exc:

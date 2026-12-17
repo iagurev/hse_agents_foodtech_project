@@ -15,6 +15,7 @@ from app.storage import Store
 if TYPE_CHECKING:
     from app.assistant.compaction import Compaction
     from app.catalog.search.service import RecipeRetriever
+    from app.integrations.metro_client import MetroMcp
 
 
 @dataclass
@@ -34,6 +35,7 @@ class Context:
     compaction: "Compaction | None" = None
     retriever: "RecipeRetriever | None" = None
     emit: EventSink | None = None
+    metro_mcp: "MetroMcp | None" = None
 
     def progress(self, name: str, call_id: str | None) -> Progress:
         """Создаёт независимый получатель этапов конкретного вызова инструмента."""

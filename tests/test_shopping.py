@@ -294,6 +294,24 @@ async def test_metro_search_survives_vkusvill_outage(store, catalog):
     assert both.data and all(row.store == "metro" for row in both.data)
 
 
+async def test_agent_falls_back_to_bundled_metro_after_remote_failure(store, catalog):
+    from types import SimpleNamespace
+
+    class OfflineMetro:
+        calls = 0
+
+        async def matches(self, tool, args):
+            assert tool == "metro_search_products" and args == {"query": "молоко"}
+            self.calls += 1
+            return None
+
+    remote = OfflineMetro()
+    ctx = SimpleNamespace(deps=SimpleNamespace(store=store, catalog=catalog, metro_mcp=remote))
+    result = await search_products(ctx, ProductQuery(query="молоко", store="metro"))
+    assert remote.calls == 1 and result.status == "ok" and result.data
+    assert all(row.store == "metro" and row.source_url for row in result.data)
+
+
 async def test_metro_list_persists_without_vkusvill_checkout(store, catalog):
     products = Products()
     shopper = Shopper(store, catalog, products, None, "https://metro.example.test")

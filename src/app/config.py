@@ -29,6 +29,7 @@ class Config(BaseSettings):
     retrieval_timeout_seconds: float = Field(default=2.8, gt=0, le=30)
     retrieval_threads: int = Field(default=2, ge=1, le=16)
     vkusvill_mcp_url: str = "https://mcp.vkusvill.ru/mcp"
+    metro_mcp_url: str | None = None
     metro_list_base_url: str | None = None
     request_limit: int = Field(default=12, ge=1)
     turn_timeout_seconds: float = Field(default=600, gt=0)

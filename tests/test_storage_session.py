@@ -131,7 +131,7 @@ async def test_chat_searches_vkusvill_and_bundled_metro_catalog(store, catalog, 
         return ModelResponse(parts=[TextPart("Нашёл молоко в обоих магазинах.")])
 
     session = Session(
-        Config(_env_file=None),
+        Config(_env_file=None, metro_mcp_url=None),
         build_agent(FunctionModel(respond)),
         store,
         catalog,

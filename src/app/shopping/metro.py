@@ -44,15 +44,18 @@ def metro_cards(ids: list[str]) -> dict[str, ProductMatch]:
     return cards
 
 
-def metro_candidates(product: NormalizedProduct, request: str) -> list[Product]:
+def metro_candidates(
+    product: NormalizedProduct, request: str, remote: list[ProductMatch] | None = None
+) -> list[Product]:
     """Собирает варианты METRO для общего выбора и расчёта фасовки.
 
     :param product: Нормализованный ингредиент
     :param request: Буквальное уточнение пользователя
+    :param remote: Ответ общего MCP либо None для локального поиска
     :return: Товары с известной ценой, доступные в снимке
     """
     query = f"{product.name} {request}".strip()
-    found = {row.sku_id: row for row in search_metro(query)}
+    found = {row.sku_id: row for row in (search_metro(query) if remote is None else remote)}
     if not request:
         for known in mapped_metro().get(product.product_id, []):
             found.setdefault(known.sku_id, known)

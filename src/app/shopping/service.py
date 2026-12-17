@@ -10,6 +10,7 @@ from pydantic_ai.usage import RunUsage
 
 from app.catalog.metro_search import ProductMatch
 from app.catalog.store import Catalog
+from app.integrations.metro_client import MetroMcp
 from app.integrations.metro_mcp import public_base, share_url
 from app.integrations.vkusvill import CART_SKU_LIMIT, IntegrationError, Products
 from app.llm.gateway import Generator
@@ -50,9 +51,11 @@ class Shopper:
         products: Products,
         generator: Generator | None,
         metro_list_base_url: str | None = None,
+        metro_mcp_url: str | None = None,
     ) -> None:
         self.store, self.catalog, self.products, self.generator = store, catalog, products, generator
         self.metro_list_base_url = public_base(metro_list_base_url) if metro_list_base_url else None
+        self.metro_mcp = MetroMcp(metro_mcp_url) if metro_mcp_url else None
         self.semaphore = asyncio.Semaphore(4)
 
     async def candidates(self, product: NormalizedProduct, request: str = "") -> list[Product]:
@@ -107,6 +110,20 @@ class Shopper:
                 for i in recipe.ingredients
             )
         return aggregate(products)
+
+    async def metro_options(self, product: NormalizedProduct, request: str) -> list[Product]:
+        """Подбирает карточки METRO через общий MCP или встроенный снимок.
+
+        :param product: Нормализованный ингредиент
+        :param request: Дополнительные свойства товара
+        :return: Карточки с известной фасовкой или ценой для общего подбора
+        """
+        query = f"{product.name} {request}".strip()
+        remote = None
+        if self.metro_mcp and len(query) <= 160:
+            async with self.semaphore:
+                remote = await self.metro_mcp.matches("metro_search_products", {"query": query})
+        return await asyncio.to_thread(metro_candidates, product, request, remote)
 
     async def run(
         self,
@@ -182,7 +199,7 @@ class Shopper:
             try:
                 normalized = catalog[product.product_id]
                 result = (
-                    await asyncio.to_thread(metro_candidates, normalized, request)
+                    await self.metro_options(normalized, request)
                     if store == "metro"
                     else await self.candidates(normalized, request)
                 )
@@ -384,6 +401,12 @@ class Shopper:
             links.append(link)
         link_error = "; ".join(errors) or None
         url = links[0]["url"] if len(links) == 1 else None
+        list_url = None
+        if store == "metro":
+            if self.metro_list_base_url:
+                list_url = share_url(self.metro_list_base_url, quantities)
+            elif self.metro_mcp:
+                list_url = await self.metro_mcp.build_link(quantities)
         status = (
             "needs_revision"
             if issues
@@ -399,11 +422,7 @@ class Shopper:
             | {
                 "source": source.model_dump(mode="json"),
                 "store": store,
-                "list_url": (
-                    share_url(self.metro_list_base_url, quantities)
-                    if store == "metro" and self.metro_list_base_url
-                    else None
-                ),
+                "list_url": list_url,
                 "cart_url": url,
                 "cart_links": links,
                 "link_error": link_error,
