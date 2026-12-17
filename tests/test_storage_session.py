@@ -18,7 +18,7 @@ from app.assistant.agent import build_agent
 from app.assistant.compaction import history_for_model
 from app.assistant.session import Session
 from app.config import Config
-from app.models import Result
+from app.models import Product, Result
 
 
 class NoProducts:
@@ -110,6 +110,38 @@ async def test_real_sdk_loop_and_chat_isolation(store, catalog, tmp_path, counte
     await session.run("u", "new", "Покажи планы", "new")
     users = [p.content for m in seen[-2] for p in m.parts if isinstance(p, UserPromptPart)]
     assert "А теперь?" not in users
+
+
+async def test_chat_searches_vkusvill_and_bundled_metro_catalog(store, catalog, counter) -> None:
+    class Vkusvill:
+        async def search(self, query: str, limit: int) -> list[Product]:
+            assert query == "молоко" and limit == 10
+            return [Product(sku_id="123", title="Молоко 1 л", price_rub=100.0)]
+
+    def respond(messages, info):
+        returned = [p for message in messages for p in message.parts if isinstance(p, ToolReturnPart)]
+        if not returned:
+            return ModelResponse(parts=[ToolCallPart("search_products", {"query": "молоко"}, "shops")])
+        rows = returned[-1].content.model_dump(mode="json")["data"]
+        assert {row["store"] for row in rows} == {"vkusvill", "metro"}
+        metro = next(row for row in rows if row["store"] == "metro")
+        assert metro["sku_id"].startswith("metro:")
+        assert metro["source_url"].startswith("https://online.metro-cc.ru/products/")
+        assert metro["price_observed_at"]
+        return ModelResponse(parts=[TextPart("Нашёл молоко в обоих магазинах.")])
+
+    session = Session(
+        Config(_env_file=None),
+        build_agent(FunctionModel(respond)),
+        store,
+        catalog,
+        Vkusvill(),
+        SummaryGenerator(),
+        counter=counter,
+    )
+    result = await session.run("u", "c", "Найди молоко в обоих магазинах", "both")
+    assert result["text"] == "Нашёл молоко в обоих магазинах."
+    assert set(await store.get_skus(["123", "metro:123"])) == {"123"}
 
 
 async def test_timeout_does_not_claim_success(store, catalog, counter) -> None:

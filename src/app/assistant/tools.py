@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Awaitable, Callable
 from functools import wraps
 from inspect import cleandoc
@@ -9,6 +10,7 @@ from pydantic_ai import RunContext, Tool
 from pydantic_ai.toolsets import FunctionToolset
 
 from app.assistant.context import Context
+from app.catalog.metro_search import ProductMatch, StoreName, search_metro
 from app.integrations.vkusvill import IntegrationError
 from app.models import (
     CartLimits,
@@ -420,7 +422,8 @@ class CreateCartInput(ToolInput):
         на продукт, дополняет их точными связями каталога и выбирает товары одним модельным вызовом. Request добавляется как есть к каждому
         названию в поисковом запросе; отдельного разбора текста нет, состав и количества он не меняет.
         Для готовых SKU только объединяет упаковки и создаёт ссылку, без поиска и модели.
-        Если пользователь назвал товары свободным текстом, сначала найди конкретные SKU через search_products,
+        Если пользователь назвал товары свободным текстом, сначала найди конкретные SKU через search_products
+        с магазином vkusvill,
         затем передай выбранные ID и упаковки в source.type=skus. Не передавай список покупок в request.
         Ссылка не оформляет заказ, исходный план не изменяется.
 
@@ -597,28 +600,64 @@ async def edit_cart(ctx: RunContext[Context], args: EditCartInput) -> EditCartRe
 
 class ProductQuery(ToolInput):
     description: ClassVar[str] = """
-        Ищет SKU в магазине по названию и существенным свойствам. Возвращает кандидатов,
-        фасовку и цену; возвращает до 10 кандидатов и не меняет корзину. Не обещай отсутствия аллергена без данных о составе.
+        Ищет товары по названию и существенным свойствам. По умолчанию ищет во ВкусВилле и METRO.
+        Для конкретного магазина укажи store. Для подбора к корзине ВкусВилла укажи store=vkusvill.
+        Возвращает до 10 карточек. Указывай магазин и ссылку на товар, если она есть. Для METRO сообщай,
+        что цена из снимка, и не обещай актуальное наличие или отсутствие аллергена без данных о составе.
     """
 
     query: str = Field(description="Название и существенные свойства искомого товара магазина")
+    store: Literal["both", "vkusvill", "metro"] = Field(
+        default="both", description="Где искать товары: оба магазина, ВкусВилл или METRO"
+    )
 
 
-class ProductSearchResult(ToolResult[list[Product]]):
-    data: list[Product] | None = Field(
+class ProductSearchResult(ToolResult[list[ProductMatch]]):
+    data: list[ProductMatch] | None = Field(
         default=None,
-        description="До 10 найденных SKU с доступными данными о составе, цене и фасовке; пусто без совпадений",
+        description="До 10 найденных товаров с магазином, доступной ценой и фасовкой",
+    )
+    store_errors: dict[StoreName, str] = Field(
+        default_factory=dict, description="Причины, по которым отдельные магазины не ответили"
     )
 
 
 async def search_products(ctx: RunContext[Context], args: ProductQuery) -> ProductSearchResult:
-    try:
-        rows = (await ctx.deps.products.search(args.query, 10))[:10]
-        rows = await ctx.deps.catalog.enrich_skus(rows)
-        await ctx.deps.store.cache_skus(rows)
-        return ProductSearchResult(data=[r.model_dump(mode="json") for r in rows[:10]])
-    except IntegrationError as exc:
-        return ProductSearchResult.failed("CATALOG_UNAVAILABLE", str(exc))
+    """Ищет в выбранных магазинах с сохранением результатов доступного источника.
+
+    :param ctx: Зависимости текущего хода
+    :param args: Запрос и выбранный магазин
+    :return: Карточки одного или обоих магазинов
+    """
+    errors: dict[StoreName, str] = {}
+
+    async def vkusvill() -> list[ProductMatch]:
+        try:
+            rows = (await ctx.deps.products.search(args.query, 10))[:10]
+            rows = await ctx.deps.catalog.enrich_skus(rows)
+            await ctx.deps.store.cache_skus(rows)
+            return [ProductMatch(**row.model_dump(), store="vkusvill") for row in rows[:10]]
+        except IntegrationError as exc:
+            errors["vkusvill"] = str(exc)
+            return []
+
+    async def metro() -> list[ProductMatch]:
+        try:
+            return await asyncio.to_thread(search_metro, args.query)
+        except (OSError, ValueError):
+            errors["metro"] = "Снимок каталога METRO недоступен"
+            return []
+
+    if args.store == "vkusvill":
+        rows = await vkusvill()
+    elif args.store == "metro":
+        rows = await metro()
+    else:
+        vv, mm = await asyncio.gather(vkusvill(), metro())
+        rows = [*vv[:5], *mm[:5], *vv[5:], *mm[5:]][:10]
+    if args.store in errors or len(errors) == 2:
+        return ProductSearchResult.failed("CATALOG_UNAVAILABLE", "; ".join(errors.values()))
+    return ProductSearchResult(status="partial" if errors else "ok", data=rows, store_errors=errors)
 
 
 # --- get_product_analogs ---
@@ -642,6 +681,10 @@ class ProductAnalogsResult(ToolResult[list[Product]]):
 
 
 async def get_product_analogs(ctx: RunContext[Context], args: SkuId) -> ProductAnalogsResult:
+    if args.sku_id.startswith("metro:"):
+        return ProductAnalogsResult.failed(
+            "ANALOGS_UNAVAILABLE", "Для аналогов METRO используйте поиск по названию товара"
+        )
     try:
         rows = (await ctx.deps.products.analogs(args.sku_id, 10))[:10]
         rows = await ctx.deps.catalog.enrich_skus(rows)

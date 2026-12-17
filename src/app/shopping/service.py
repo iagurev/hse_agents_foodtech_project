@@ -258,6 +258,8 @@ class Shopper:
         """
         quantities: dict[str, float] = {}
         for item in items:
+            if item.sku_id.startswith("metro:"):
+                raise IntegrationError("Товары METRO доступны по карточкам. Корзина создаётся для ВкусВилла.")
             quantities[item.sku_id] = round(quantities.get(item.sku_id, 0) + item.packages, 2)
         cards = await self.store.get_skus(list(quantities))
         for row in snapshots or []:

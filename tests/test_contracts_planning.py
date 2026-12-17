@@ -225,12 +225,10 @@ def test_plan_budget_five_percent_tolerance(recipe, mean, exceeded):
 
 def test_fixed_search_schemas_and_plan_output():
     tools = build_toolset().tools
-    for name, argument in [
-        ("search_products", "query"),
-        ("get_product_analogs", "sku_id"),
-    ]:
-        schema = tools[name].function_schema.json_schema
-        assert set(schema["properties"]) == {argument}
+    schema = tools["search_products"].function_schema.json_schema
+    assert set(schema["properties"]) == {"query", "store"}
+    assert schema["required"] == ["query"]
+    assert set(tools["get_product_analogs"].function_schema.json_schema["properties"]) == {"sku_id"}
     schema = tools["search_recipes"].function_schema.json_schema
     assert set(schema["properties"]) == {"query", "limits"}
     assert set(schema["required"]) == {"query", "limits"}

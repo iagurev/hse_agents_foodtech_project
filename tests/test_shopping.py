@@ -1,8 +1,8 @@
 import pytest
 from pydantic_ai.usage import RunUsage
 
-from app.assistant.tools import ProductQuery, SkuId
-from app.integrations.vkusvill import parse_product
+from app.assistant.tools import ProductQuery, SkuId, search_products
+from app.integrations.vkusvill import IntegrationError, parse_product
 from app.models import (
     CartLimits,
     CartProduct,
@@ -270,6 +270,25 @@ async def test_public_product_searches_have_fixed_top_ten(store, catalog):
     ctx = SimpleNamespace(deps=SimpleNamespace(products=Oversized(), store=store, catalog=catalog))
     assert len((await search_products(ctx, ProductQuery(query="товар"))).data) == 10
     assert len((await get_product_analogs(ctx, SkuId(sku_id="sku"))).data) == 10
+
+
+async def test_metro_search_survives_vkusvill_outage(store, catalog):
+    from types import SimpleNamespace
+
+    class Offline:
+        calls = 0
+
+        async def search(self, query, limit):
+            self.calls += 1
+            raise IntegrationError("MCP временно недоступен")
+
+    integration = Offline()
+    ctx = SimpleNamespace(deps=SimpleNamespace(products=integration, store=store, catalog=catalog))
+    metro = await search_products(ctx, ProductQuery(query="молоко", store="metro"))
+    assert metro.status == "ok" and metro.data and integration.calls == 0
+    both = await search_products(ctx, ProductQuery(query="молоко"))
+    assert both.status == "partial" and set(both.store_errors) == {"vkusvill"}
+    assert both.data and all(row.store == "metro" for row in both.data)
 
 
 async def test_progress_counts_unique_searches_empty_and_error(store, catalog_writer, recipe, product):
