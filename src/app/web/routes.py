@@ -11,13 +11,14 @@ from app.catalog.store import Catalog
 from app.config import Config
 from app.models import Result
 from app.shopping.comparison import RecipeComparison, compare_recipe
-from app.web import inventory
+from app.web import inventory, inventory_photo
 from app.web.contracts import (
     BalanceUpdate,
     CartEdit,
     ChatUpdate,
     Cooking,
     Credentials,
+    InventoryAddition,
     MemoryUpdate,
     ObjectTitle,
     PlanEdit,
@@ -247,6 +248,17 @@ def register_routes(app: FastAPI, config: Config, store: WebStore, catalog: Cata
             key=lambda p: (not p.name.casefold().replace("ё", "е").startswith(query), len(p.name), p.name)
         )
         return [inventory.summary(p) for p in found[:20]]
+
+    @app.post("/api/inventory/recognize")
+    async def recognize(request: Request, uid: str = Depends(user)) -> list:
+        return await inventory_photo.recognize(
+            request, catalog, config.image_max_bytes, config.model_timeout_seconds
+        )
+
+    @app.post("/api/inventory/add")
+    async def add_stock(body: InventoryAddition, uid: str = Depends(user)) -> list:
+        await inventory.add_stock(store, catalog, uid, body)
+        return await stocks(uid)
 
     @app.put("/api/inventory/{product_id}")
     async def set_stock(product_id: str, body: BalanceUpdate, uid: str = Depends(user)) -> dict:

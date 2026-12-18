@@ -89,6 +89,16 @@ class BalanceUpdate(Record):
     previous: Number | None = Field(default=None, ge=0)
 
 
+class StockAddition(Record):
+    product_id: str
+    amount: Number = Field(ge=0.000000001)
+
+
+class InventoryAddition(Record):
+    operation_id: str = Field(min_length=1, max_length=128)
+    items: list[StockAddition] = Field(min_length=1)
+
+
 class Cooking(Record):
     recipe_id: str
     servings: Number = Field(gt=0)

@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from app.catalog.store import Catalog
 from app.models import NormalizedProduct, Result
 from app.shopping.metro import mapped_metro
-from app.web.contracts import BalanceUpdate, Cooking
+from app.web.contracts import BalanceUpdate, Cooking, InventoryAddition
 from app.web.storage import WebStore
 
 
@@ -126,6 +126,32 @@ async def set_balance(store: WebStore, uid: str, pid: str, body: BalanceUpdate) 
             await move(db, uid, pid, body.amount - before, "manual")
         await db.commit()
     return dict(amount=body.amount)
+
+
+async def add_stock(store: WebStore, catalog: Catalog, uid: str, body: InventoryAddition) -> None:
+    """Атомарно прибавляет подтверждённые количества с защитой от повторной доставки."""
+    key = "photo:" + body.operation_id
+    products = await catalog.products()
+    totals: dict[str, float] = {}
+    for item in body.items:
+        if item.product_id not in products:
+            raise HTTPException(422, "Выберите продукт из справочника")
+        totals[item.product_id] = totals.get(item.product_id, 0) + item.amount
+    async with store.connection() as db:
+        await db.execute("BEGIN IMMEDIATE")
+        previous = await db.execute_fetchall(
+            "SELECT result FROM operations WHERE user_id=? AND operation_id=?", (uid, key)
+        )
+        if previous:
+            if Result.model_validate_json(previous[0][0]).data != totals:
+                raise HTTPException(409, "Пополнение уже сохранено с другими количествами")
+            return
+        for pid, amount in totals.items():
+            await move(db, uid, pid, amount, "photo", key)
+        await db.execute(
+            "INSERT INTO operations VALUES(?,?,?)", (uid, key, Result(data=totals).model_dump_json())
+        )
+        await db.commit()
 
 
 async def consume(store: WebStore, catalog: Catalog, uid: str, body: Cooking) -> dict:

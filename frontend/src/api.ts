@@ -7,12 +7,13 @@ export class ApiError extends Error {
     super(message);
   }
 }
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+export async function api<T>(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`/api${path}`, {
     method,
     credentials: 'same-origin',
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+    headers: body === undefined || body instanceof Blob ? undefined : { 'Content-Type': 'application/json' },
+    body: body instanceof Blob ? body : JSON.stringify(body),
   });
   const data = await response.json();
   if (!response.ok) {

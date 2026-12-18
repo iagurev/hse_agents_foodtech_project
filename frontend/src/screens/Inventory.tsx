@@ -4,6 +4,8 @@ import { api, errorText, number } from '../api';
 import { BackHeader, ErrorNote, Loading, Sheet } from '../components/ui';
 import { operationId } from '../operationId';
 import { positiveNumber } from '../preview';
+import { PhotoInventory } from './PhotoInventory';
+import { useProductSearch } from '../useProductSearch';
 
 import type { StockProduct, Usage } from '../api';
 type Stock = StockProduct & { amount: number };
@@ -14,7 +16,7 @@ export const quantity = (amount: number, unit: StockProduct['unit']) => number(a
 export function Inventory() {
   const [items, setItems] = useState<Stock[]>();
   const [q, setQ] = useState('');
-  const [matches, setMatches] = useState<StockProduct[]>();
+  const { matches, searchError } = useProductSearch(q);
   const [selected, setSelected] = useState<Stock>();
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,26 +27,6 @@ export function Inventory() {
       .then(setItems)
       .catch((e) => setError(errorText(e)));
   }, []);
-  useEffect(() => {
-    setMatches(undefined);
-    if (!q.trim()) return;
-    let alive = true;
-    const timer = setTimeout(
-      () =>
-        api<StockProduct[]>('/products/search?q=' + encodeURIComponent(q.trim()))
-          .then((rows) => {
-            if (alive) setMatches(rows);
-          })
-          .catch((e) => {
-            if (alive) setError(errorText(e));
-          }),
-      250,
-    );
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [q]);
   function edit(product: StockProduct) {
     const current = items?.find((i) => i.product_id === product.product_id);
     setSelected(current ?? { ...product, amount: 0 });
@@ -78,6 +60,18 @@ export function Inventory() {
     <>
       <BackHeader title="Запасы" back="/carts" />
       <div className="page-content stock">
+        {items &&
+          location.protocol !== 'kstolu:' &&
+          !window.kstoluCook &&
+          !/; wv\)/.test(navigator.userAgent) && (
+            <PhotoInventory
+              saved={(rows) => {
+                setItems(rows);
+                setQ('');
+                setError('');
+              }}
+            />
+          )}
         <input
           type="search"
           aria-label="Найти продукт"
@@ -90,8 +84,8 @@ export function Inventory() {
             setError('');
           }}
         />
-        <ErrorNote text={error} />
-        {!rows && !error && <Loading />}
+        <ErrorNote text={error || searchError} />
+        {!rows && !error && !searchError && <Loading />}
         {rows?.length === 0 && (
           <p>
             {searching

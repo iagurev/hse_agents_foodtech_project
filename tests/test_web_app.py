@@ -1,9 +1,11 @@
 import asyncio
 import json
+from io import BytesIO
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from PIL import Image
 from pydantic import ValidationError
 from pydantic_ai.messages import (
     ModelMessagesTypeAdapter,
@@ -13,6 +15,8 @@ from pydantic_ai.messages import (
     ToolReturnPart,
     UserPromptPart,
 )
+from pydantic_ai.models.openrouter import OpenRouterModel
+from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from app.catalog.market_snapshot import MetroOffer, MetroSnapshot
 from app.config import Config
@@ -22,6 +26,7 @@ from app.planning.calculations import evaluate
 from app.shopping.service import Shopper
 from app.web.contracts import Profile
 from app.web.guard import GuardDecision
+from app.web.inventory_photo import photo_agent
 from app.web.presentation import artifacts, project_messages
 from app.web.server import create_app
 from app.web.storage import WebStore
@@ -888,6 +893,73 @@ async def test_sse_delivers_terminal_snapshot_when_turn_finishes_during_card_pro
         release.set()
         await runs.tasks[cid]
         await stream.aclose()
+
+
+async def test_inventory_recognize(web):
+    def respond(request):
+        body = json.loads(request.content)
+        parts = body["messages"][-1]["content"]
+        assert "1\tОвсянка\tg" in parts[0]["text"]
+        assert parts[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+        items = [
+            dict(name="Хлопья", product_id="1", amount=120),
+            dict(name="Сыр", product_id="unknown", amount=200),
+            dict(name="Каша", product_id="1", amount=-1),
+            dict(name="Хлопья", product_id="1", amount=None),
+            dict(name=" ОВСЯНКА ", product_id=None, amount=None),
+        ]
+        message = dict(role="assistant", content=json.dumps(dict(items=items)))
+        return httpx.Response(
+            200,
+            json=dict(
+                id="photo",
+                provider="Google",
+                created=1,
+                model=body["model"],
+                object="chat.completion",
+                choices=[dict(index=0, finish_reason="stop", native_finish_reason="STOP", message=message)],
+            ),
+        )
+
+    path = "/api/inventory/recognize"
+    photo = BytesIO()
+    Image.new("RGB", (10, 10)).save(photo, "PNG")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        provider = OpenRouterProvider(api_key="test", http_client=client)
+        web.app.state.photo_agent = photo_agent(
+            OpenRouterModel("google/gemini-2.5-flash-lite", provider=provider)
+        )
+        assert (await web.client.post(path, content=b"bad")).status_code == 422
+        response = await web.client.post(path, content=photo.getvalue())
+        assert response.status_code == 200
+        first, unknown, invalid, unmeasured, by_name = response.json()
+        for row in (unmeasured, by_name):
+            assert row["product"] == dict(product_id="oats", name="Овсянка", unit="g")
+            assert row["amount"] is None
+        assert first["product"]["product_id"] == "oats" and first["amount"] == 120
+        assert unknown == dict(name="Сыр", product=None, amount=None)
+        assert invalid["amount"] is None
+    assert (await web.client.post(path, content=photo.getvalue())).status_code == 502
+    web.app.state.photo_agent = None
+    assert (await web.client.post(path, content=photo.getvalue())).status_code == 503
+    assert (await web.client.get("/api/inventory")).json() == []
+
+
+async def test_inventory_add_once(web):
+    path = "/api/inventory/add"
+    await web.client.put("/api/inventory/oats", json={"amount": 20})
+    body = dict(
+        operation_id="batch", items=[dict(product_id="oats", amount=50), dict(product_id="oats", amount=5.5)]
+    )
+    for invalid in [dict(product_id="bad", amount=1), dict(product_id="oats", amount=0)]:
+        assert (
+            await web.client.post(path, json=body | {"items": [*body["items"], invalid]})
+        ).status_code == 422
+    results = await asyncio.gather(*(web.client.post(path, json=body) for _ in range(2)))
+    assert all(r.json()[0]["amount"] == 75.5 for r in results)
+    body["items"].pop()
+    assert (await web.client.post(path, json=body)).status_code == 409
+    assert (await web.client.get("/api/inventory")).json()[0]["amount"] == 75.5
 
 
 async def test_inventory_and_cooking(web):

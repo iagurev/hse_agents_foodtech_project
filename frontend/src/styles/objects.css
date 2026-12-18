@@ -525,6 +525,69 @@ input[aria-invalid='true'] {
   overflow-wrap: anywhere;
 }
 
+.photo-start {
+  margin-bottom: 14px;
+}
+.photo-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.photo-flow p {
+  margin: 0;
+}
+.photo-thumbs {
+  display: flex;
+  gap: 6px;
+}
+.photo-thumbs:empty {
+  display: none;
+}
+.photo-thumb {
+  position: relative;
+  width: calc(20% - 5px);
+  padding: 0;
+}
+.photo-thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.photo-thumb svg {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+.photo-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.photo-item button:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: var(--green-dark);
+  font-weight: 700;
+  padding: 0;
+}
+.photo-item label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.photo-item input {
+  width: 80px;
+  padding: 10px 6px;
+  text-align: center;
+}
+
 .stock-row {
   display: flex;
   align-items: center;

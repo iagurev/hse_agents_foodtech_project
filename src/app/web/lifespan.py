@@ -21,6 +21,7 @@ from app.llm.tokens import load_counter
 from app.shopping.service import Shopper
 from app.tracing import Tracing
 from app.web.guard import InputGuard
+from app.web.inventory_photo import photo_agent
 from app.web.objects import ObjectEditor
 from app.web.runs import Runs
 from app.web.storage import WebStore
@@ -71,29 +72,22 @@ async def lifespan(
                         counter,
                         retriever,
                     )
-            if (
-                active_guard is None
-                and config.openrouter_api_key
-                and config.openrouter_api_key.get_secret_value()
-            ):
-                guard_client = AsyncOpenAI(
+            app.state.photo_agent = None
+            if config.openrouter_api_key and config.openrouter_api_key.get_secret_value():
+                model_client = AsyncOpenAI(
                     api_key=config.openrouter_api_key.get_secret_value(),
                     base_url=config.openrouter_base_url,
                     http_client=client,
                     max_retries=0,
-                    timeout=config.guard_timeout_seconds,
+                    timeout=config.model_timeout_seconds,
                 )
-                guard_model = OpenRouterModel(
-                    config.guard_model,
-                    provider=OpenRouterProvider(openai_client=guard_client),
-                    settings={"openrouter_usage": {"include": True}},
+                app.state.photo_agent = photo_agent(
+                    OpenRouterModel(
+                        config.inventory_vision_model, provider=OpenRouterProvider(openai_client=model_client)
+                    )
                 )
-                fallback_model = (
-                    build_model(config.model_copy(update={"model": config.guard_fallback_model}), client)
-                    if config.guard_fallback_model
-                    else None
-                )
-                active_guard = InputGuard(guard_model, tracing.instrumentation, fallback_model=fallback_model)
+                if active_guard is None:
+                    active_guard = create_guard(config, client, model_client, tracing)
             app.state.runs = Runs(config, store, active_session, active_guard, catalog, tracing)
             app.state.media_client = media_client
             shopper = (
@@ -118,3 +112,20 @@ async def lifespan(
             if session is None and retriever:
                 retriever.close()
             await asyncio.to_thread(tracing.close)
+
+
+def create_guard(
+    config: Config, client: httpx.AsyncClient, model_client: AsyncOpenAI, tracing: Tracing
+) -> InputGuard:
+    guard_client = model_client.with_options(timeout=config.guard_timeout_seconds)
+    guard_model = OpenRouterModel(
+        config.guard_model,
+        provider=OpenRouterProvider(openai_client=guard_client),
+        settings={"openrouter_usage": {"include": True}},
+    )
+    fallback_model = (
+        build_model(config.model_copy(update={"model": config.guard_fallback_model}), client)
+        if config.guard_fallback_model
+        else None
+    )
+    return InputGuard(guard_model, tracing.instrumentation, fallback_model=fallback_model)
