@@ -888,3 +888,76 @@ async def test_sse_delivers_terminal_snapshot_when_turn_finishes_during_card_pro
         release.set()
         await runs.tasks[cid]
         await stream.aclose()
+
+
+async def test_inventory_and_cooking(web):
+    client = web.client
+    assert (await client.get("/api/inventory")).json() == []
+    assert (await client.get("/api/products/search?q=овся")).json()[0]["product_id"] == "oats"
+    assert (await client.put("/api/inventory/oats", json={"amount": 60})).is_success
+    assert (await client.put("/api/inventory/oats", json={"amount": 10, "previous": 0})).status_code == 409
+    body = dict(recipe_id="r1", servings=1.5, operation_id="dinner")
+    result = (await client.post("/api/inventory/consume", json=body)).json()
+    item = result["items"][0]
+    assert (item["used"], item["missing"]) == (60, 15)
+    assert (await client.get("/api/inventory")).json() == []
+    await client.put("/api/inventory/oats", json={"amount": 100})
+    assert (await client.post("/api/inventory/consume", json=body)).json() == result
+    assert await web.store.balances(web.uid) == {"oats": 100}
+    assert await web.store.balances("u") == {}
+    await client.put("/api/inventory/oats", json={"amount": 0})
+    assert await web.store.balances(web.uid) == {}
+
+
+async def test_inventory_mark_transfer_and_undo(web):
+    sku = Product(sku_id="box", title="Хлопья", price_rub=90, package_amount=400, package_unit="g")
+    payload = dict(
+        items=[dict(product_id="oats", product=sku.model_dump(), sku_id="box", packages=2)],
+        limits={"budget_rub": None},
+        unresolved=[],
+        source={"type": "recipes", "items": [{"recipe_id": "r1", "servings": 1}]},
+    )
+    saved = await web.store.save_object(web.uid, "cart", payload, Result(), "initial")
+    url = "/api/carts/" + saved.data["cart_id"]
+    body = dict(sku_id="box", purchased=True)
+    for _ in range(2):
+        assert (await web.client.put(url + "/purchased", json=body)).is_success
+    assert await web.store.balances(web.uid) == {"oats": 800}
+    edited = await web.client.put(
+        url, json=dict(items=[dict(sku_id="box", packages=2)], operation_id="edit", unresolved_indices=[])
+    )
+    new = "/api/carts/" + edited.json()["data"]["cart_id"] + "/purchased"
+    await web.client.put(new, json=body)
+    assert await web.store.balances(web.uid) == {"oats": 800}
+    await web.client.put(new, json=body | {"purchased": False})
+    assert await web.store.balances(web.uid) == {}
+    await web.client.put(new, json=body)
+    assert await web.store.balances(web.uid) == {"oats": 800}
+
+
+async def test_inventory_weighted_and_unknown_packages(web):
+    items = [
+        dict(
+            sku_id="weight",
+            product_id="oats",
+            packages=0.29,
+            product=Product(
+                sku_id="weight",
+                title="Овёс",
+                sale_unit="kg",
+                price_rub=90,
+                package_amount=1000,
+                package_unit="g",
+            ).model_dump(),
+        ),
+        dict(sku_id="unknown", product_id="oats", packages=1, product=None),
+    ]
+    cart = await web.store.save_object(web.uid, "cart", dict(items=items), Result(), "weight")
+    url = f"/api/carts/{cart.data['cart_id']}/purchased"
+    result = await web.client.put(url, json=dict(sku_id="unknown", purchased=True))
+    assert result.json()["warning"] and result.json()["purchased"] == ["unknown"]
+    await asyncio.gather(*(web.client.put(url, json=dict(sku_id="weight", purchased=True)) for _ in range(2)))
+    assert await web.store.balances(web.uid) == {"oats": 290}
+    await web.client.put("/api/inventory/oats", json={"amount": 15})
+    await web.client.put(url, json=dict(sku_id="weight", purchased=False))
+    assert await web.store.balances(web.uid) == {}

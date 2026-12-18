@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { quantity } from './Inventory';
 import { operationId } from '../operationId';
 import { Check, MessageCircle, Pencil, Trash2 } from 'lucide-react';
 import { api, ApiError, errorText, go, detailPath, money } from '../api';
@@ -15,6 +16,8 @@ import { positiveNumber, packageNumber, itemPrice, knownSubtotal } from '../prev
 
 export function CartDetail({ id, back, discuss }: { id: string; back: string; discuss: Discuss }) {
   const [result, setResult] = useState<Result<Cart>>();
+  const [warning, setWarning] = useState<{ sku: string; text: string }>();
+  const [marking, setMarking] = useState(false);
   const [marks, setMarks] = useState<string[]>([]);
   const [items, setItems] = useState<{ sku_id: string; packages: string }[]>([]);
   const [unresolved, setUnresolved] = useState<number[]>([]);
@@ -127,6 +130,20 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
                 {cart.store !== 'metro' && ' Ссылка магазина обновится при сохранении.'}
               </p>
             )}
+            {!!cart.inventory_used?.length && (
+              <details className="stock-summary" open={!cart.items.length}>
+                <summary>Уже есть дома · {cart.inventory_used.length}</summary>
+                <small>По запасам на момент сборки</small>
+                {cart.inventory_used.map((i) => (
+                  <p key={i.product_id}>
+                    <strong>{i.name}</strong>
+                    <br />
+                    Нужно {quantity(i.required, i.unit)} · из запасов {quantity(i.used, i.unit)} · докупить{' '}
+                    {quantity(i.missing, i.unit)}
+                  </p>
+                ))}
+              </details>
+            )}
             <div className="cart-items">
               {items.map((row) => {
                 const item = cart.items.find((i) => i.sku_id === row.sku_id)!;
@@ -138,17 +155,28 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
                     {!editing && (
                       <button
                         className="check-box"
+                        disabled={marking}
                         aria-label={`Куплено: ${item.product?.title || row.sku_id}`}
                         aria-pressed={marks.includes(row.sku_id)}
                         onClick={async () => {
                           try {
-                            const m = await api<{ purchased: string[] }>(`/carts/${id}/purchased`, 'PUT', {
-                              sku_id: row.sku_id,
-                              purchased: !marks.includes(row.sku_id),
-                            });
+                            setMarking(true);
+                            setError('');
+                            setWarning(undefined);
+                            const m = await api<{ purchased: string[]; warning?: string }>(
+                              `/carts/${id}/purchased`,
+                              'PUT',
+                              {
+                                sku_id: row.sku_id,
+                                purchased: !marks.includes(row.sku_id),
+                              },
+                            );
                             setMarks(m.purchased);
+                            if (m.warning) setWarning({ sku: row.sku_id, text: m.warning });
                           } catch (e) {
                             setError(errorText(e));
+                          } finally {
+                            setMarking(false);
                           }
                         }}
                       >
@@ -157,6 +185,14 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
                     )}
                     <div className="cart-item-main">
                       <strong>{item.product?.title || `Товар ${item.sku_id}`}</strong>
+                      {!editing && warning?.sku === row.sku_id && (
+                        <p role="status" className="notice">
+                          {warning.text}{' '}
+                          <button className="secondary" onClick={() => go('/inventory')}>
+                            Запасы
+                          </button>
+                        </p>
+                      )}
                       {editing && packageNumber(row.packages, item) === null && (
                         <p className="field-error" id={`package-error-${row.sku_id}`}>
                           {item.product?.sale_unit

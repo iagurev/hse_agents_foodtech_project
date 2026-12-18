@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Refrigerator,
   ArrowRight,
   BookOpen,
   CalendarDays,
@@ -119,6 +120,13 @@ export function Collections({
               : 'Всё нужное — в одном списке.'}
         </p>
       </div>
+      {kind === 'carts' && (
+        <button className="secondary full" onClick={() => openDetail('/inventory')}>
+          <Refrigerator size={20} />
+          Запасы
+          <ChevronRight size={18} />
+        </button>
+      )}
       <ErrorNote text={error} />
       {loading ? (
         <Loading />

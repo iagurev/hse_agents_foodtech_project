@@ -51,6 +51,12 @@ class Store:
                   parent_id TEXT, payload TEXT NOT NULL, status TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS purchased(
                   object_id TEXT NOT NULL, sku_id TEXT NOT NULL, PRIMARY KEY(object_id,sku_id));
+                CREATE TABLE IF NOT EXISTS inventory(
+                  user_id TEXT NOT NULL, product_id TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>=0),
+                  PRIMARY KEY(user_id, product_id));
+                CREATE TABLE IF NOT EXISTS inventory_movements(
+                  id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, product_id TEXT NOT NULL,
+                  delta REAL NOT NULL, reason TEXT NOT NULL, source TEXT, created_at REAL NOT NULL);
                 CREATE INDEX IF NOT EXISTS object_parent ON objects(parent_id);
                 CREATE TABLE IF NOT EXISTS object_meta(
                   root_id TEXT PRIMARY KEY REFERENCES objects(object_id),
@@ -65,10 +71,23 @@ class Store:
                 CREATE TABLE IF NOT EXISTS sku_records(
                   sku_id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at REAL NOT NULL);
             """)
+            columns = await (await db.execute("PRAGMA table_info(purchased)")).fetchall()
+            if "movement_id" not in {r["name"] for r in columns}:
+                await db.execute(
+                    "ALTER TABLE purchased ADD COLUMN movement_id INTEGER REFERENCES inventory_movements(id)"
+                )
             turn_columns = await (await db.execute("PRAGMA table_info(turns)")).fetchall()
             if "model_visible" not in {r["name"] for r in turn_columns}:
                 await db.execute("ALTER TABLE turns ADD COLUMN model_visible INTEGER NOT NULL DEFAULT 1")
             await db.commit()
+
+    async def balances(self, user_id: str) -> dict[str, float]:
+        async with self.connection() as db:
+            return dict(
+                await db.execute_fetchall(
+                    "SELECT product_id,amount FROM inventory WHERE user_id=? AND amount>0", (user_id,)
+                )
+            )
 
     async def cache_skus(self, products: list[Product]) -> None:
         """Сохраняет фактические данные SKU из интеграции, не из ответа модели.
@@ -302,7 +321,7 @@ class Store:
                 for sku_id, count in new_quantities.items():
                     if old_quantities.get(sku_id) == count:
                         await db.execute(
-                            "INSERT OR IGNORE INTO purchased SELECT ?,sku_id FROM purchased WHERE object_id=? AND sku_id=?",
+                            "INSERT OR IGNORE INTO purchased SELECT ?,sku_id,movement_id FROM purchased WHERE object_id=? AND sku_id=?",
                             (object_id, parent_id, sku_id),
                         )
             await db.execute(

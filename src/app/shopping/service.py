@@ -191,6 +191,42 @@ class Shopper:
             products = aggregate(products)
         except ValueError as exc:
             return Result.failed("INVALID_CART_PRODUCTS", str(exc))
+        balances = await self.store.balances(user_id)
+        inventory_used = []
+        needed = []
+        for item in products:
+            available = balances.get(item.product_id, 0)
+            if not available or item.amount is None:
+                needed.append(item)
+                continue
+            product = catalog[item.product_id]
+            used = min(available, item.amount)
+            missing = round(item.amount - used, 9)
+            inventory_used.append(
+                dict(
+                    product_id=item.product_id,
+                    name=product.name,
+                    unit=product.unit,
+                    required=item.amount,
+                    used=used,
+                    missing=missing,
+                )
+            )
+            if missing > 0:
+                needed.append(item.model_copy(update={"amount": missing}))
+        products = needed
+        if inventory_used and not products:
+            payload = dict(
+                products=[],
+                items=[],
+                unresolved=[],
+                subtotal_rub=0,
+                total_is_complete=True,
+                inventory_used=inventory_used,
+            )
+            return await self.save(
+                user_id, operation_id, source, limits, payload, [], {}, progress=progress, store=store
+            )
         completed = found = 0
         await progress.report("cart_search", completed=0, total=len(products), found=0)
 
@@ -285,6 +321,8 @@ class Shopper:
         await progress.report("cart_calculate")
         with stage("cart.calculate"):
             payload, issues, quantities = assemble(products, catalog, chosen, unresolved, problems, limits)
+        if inventory_used:
+            payload["inventory_used"] = inventory_used
         return await self.save(
             user_id, operation_id, source, limits, payload, issues, quantities, progress=progress, store=store
         )
@@ -334,6 +372,10 @@ class Shopper:
             raise IntegrationError(
                 "Дробное количество разрешено только для весового товара: " + ", ".join(invalid)
             )
+        identities: dict[str, set[str | None]] = {}
+        for row in snapshots or []:
+            key = row.get("sku_id") or (row.get("product") or {}).get("sku_id")
+            identities.setdefault(key, set()).add(row.get("product_id"))
         prices = {k: v.price_rub for k, v in cards.items() if v.price_rub is not None}
         total, issues = cart_total(quantities, prices, limits)
         return (
@@ -341,7 +383,9 @@ class Shopper:
                 "products": [],
                 "items": [
                     {
-                        "product_id": None,
+                        "product_id": next(iter(identities[sku_id]))
+                        if len(identities.get(sku_id, ())) == 1
+                        else None,
                         "sku_id": sku_id,
                         "product": cards[sku_id].model_dump(mode="json") if sku_id in cards else None,
                         "packages": count,
@@ -386,6 +430,10 @@ class Shopper:
         :return: Сохранённая версия с фактическим статусом
         """
         progress = progress or Progress()
+        if parent_id:
+            parent = await self.store.get_object(user_id, "cart", parent_id)
+            if parent.data and parent.data.get("inventory_used"):
+                payload["inventory_used"] = parent.data["inventory_used"]
         links, errors = [], []
         rows = list(quantities.items()) if store == "vkusvill" else []
         if rows:
@@ -402,7 +450,7 @@ class Shopper:
         link_error = "; ".join(errors) or None
         url = links[0]["url"] if len(links) == 1 else None
         list_url = None
-        if store == "metro":
+        if store == "metro" and quantities:
             if self.metro_list_base_url:
                 list_url = share_url(self.metro_list_base_url, quantities)
             elif self.metro_mcp:
@@ -469,7 +517,7 @@ class Shopper:
         snapshots = {
             row["product_id"]: Product.model_validate(row["product"])
             for row in current.data["items"]
-            if row.get("product_id") and row.get("product")
+            if not direct and row.get("product_id") and row.get("product")
         }
         # Старые версии хранили выбранный SKU только в items, а products — с null.
         current_data = dict(current.data)

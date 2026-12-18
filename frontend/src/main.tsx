@@ -18,6 +18,7 @@ import type { Me, ChatDraft, ObjectReference } from './api';
 import { Auth, Settings } from './screens/Profile';
 import { ServerButton } from './mobile';
 import { ChatScreen } from './screens/Chat';
+import { Inventory } from './screens/Inventory';
 import { Collections } from './screens/Collections';
 import { CartDetail } from './screens/CartDetail';
 import { PlanDetail } from './screens/PlanDetail';
@@ -67,9 +68,15 @@ function App() {
   const from = params.get('from');
   const back = from?.startsWith('/') && !from.startsWith('//') ? from : undefined;
   const [section, id] = pathname.slice(1).split('/');
-  const detail = ['plan', 'cart', 'recipe', 'settings'].includes(section);
+  const detail = ['plan', 'cart', 'recipe', 'settings', 'inventory'].includes(section);
   const active =
-    section === 'plan' ? 'plans' : section === 'cart' ? 'carts' : section === 'recipe' ? 'recipes' : section;
+    section === 'plan'
+      ? 'plans'
+      : section === 'cart' || section === 'inventory'
+        ? 'carts'
+        : section === 'recipe'
+          ? 'recipes'
+          : section;
   return (
     <div className="app-shell">
       {me === undefined ? (
@@ -149,6 +156,7 @@ function App() {
                 servings={positiveNumber(params.get('servings') || '1') ?? 1}
               />
             )}
+            {section === 'inventory' && <Inventory />}
             {section === 'cart' && id && (
               <CartDetail key={id} id={id} back={back || '/carts'} discuss={discuss} />
             )}

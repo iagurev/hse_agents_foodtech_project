@@ -84,6 +84,17 @@ class CartEdit(Record):
     unresolved_indices: list[int] = Field(description="Индексы сохраняемых нерешённых строк")
 
 
+class BalanceUpdate(Record):
+    amount: Number = Field(ge=0)
+    previous: Number | None = Field(default=None, ge=0)
+
+
+class Cooking(Record):
+    recipe_id: str
+    servings: Number = Field(gt=0)
+    operation_id: str = Field(min_length=1, max_length=128)
+
+
 class PurchasedUpdate(Record):
     sku_id: str
     purchased: bool

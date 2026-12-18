@@ -172,7 +172,10 @@ export interface Item {
     sale_unit?: 'kg' | 'l' | null;
   } | null;
 }
+export type StockProduct = { product_id: string; name: string; unit: 'g' | 'ml' | 'pcs' };
+export type Usage = StockProduct & { used: number; missing: number };
 export interface Cart extends ObjectMeta {
+  inventory_used?: (Usage & { required: number })[];
   cart_id: string;
   store?: 'vkusvill' | 'metro';
   parent_id: string | null;

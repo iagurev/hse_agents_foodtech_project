@@ -390,7 +390,19 @@ class CartLink(Record):
     error: str | None = Field(description="Ошибка создания именно этой части; null при успехе")
 
 
+class StockUse(Record):
+    product_id: str = Field(description="Продукт справочника")
+    name: str = Field(description="Название продукта")
+    unit: str = Field(description="Единица остатка")
+    required: Number = Field(description="Всего нужно по рецептам")
+    used: Number = Field(description="Учтено из домашних запасов при сборке")
+    missing: Number = Field(description="Требовалось докупить при сборке")
+
+
 class CartView(CartSummary):
+    inventory_used: list[StockUse] = Field(
+        default_factory=list, description="Учтено дома при сборке, products содержит только дефицит"
+    )
     store: StoreName = Field(default="vkusvill", description="Магазин этой версии списка покупок")
     source: StoredCartSource = Field(description="Источник первоначального создания; при правках сохраняется")
     limits: CartLimits = Field(description="Бюджет этой версии без прибавки допуска")
@@ -424,7 +436,7 @@ class CartView(CartSummary):
 class CreateCartInput(ToolInput):
     description: ClassVar[str] = """
         Создаёт список покупок из сохранённого плана, списка рецептов с порциями или готовых SKU.
-        Для плана и рецептов сам получает ингредиенты, агрегирует их по product_id, ищет до 10 SKU
+        Для плана и рецептов сам получает ингредиенты, агрегирует их по product_id, вычитает запасы и ищет до 10 SKU
         на продукт, дополняет их точными связями каталога и выбирает товары одним модельным вызовом. Request добавляется как есть к каждому
         названию в поисковом запросе; отдельного разбора текста нет, состав и количества он не меняет.
         Для готовых SKU объединяет упаковки без поиска и модели.

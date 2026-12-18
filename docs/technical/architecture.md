@@ -74,3 +74,9 @@ React/Vite и FastAPI работают как небольшое мобильн�
 Семь русских Markdown-промптов загружаются ресурсами [пакета](../../src/app/assistant/prompts). Общие правила диалога адаптированы из выбранного [снимка Codex](https://github.com/asgeirtj/system_prompts_leaks/blob/171d1db270008b6cd8132f1a1b924ff3506b9f8a/OpenAI/Codex/gpt-5.6-sol.md); это неофициальный референс. Сжатие опирается на [Codex compact](https://github.com/openai/codex/blob/8d9f6466ff0294785d56f55b1fe363d132fe4133/codex-rs/prompts/templates/compact/prompt.md) и [Session Memory](https://developers.openai.com/cookbook/examples/agents_sdk/session_memory).
 
 Типизированный выбор кандидатов основан на [примере Pydantic AI](https://github.com/pydantic/pydantic-ai/blob/0be309f8a0d92f5868e1779c39f93f4e5f30f1ff/examples/pydantic_ai_examples/flight_booking.py); цикл и tools — на [штатном SDK](https://pydantic.dev/docs/ai/tools-toolsets/tools/). Правила меню, покупок, редакторов и guard — предметные инструкции приложения. Проверки и измерения описаны в [эксплуатации](operations.md#проверки-и-измерения).
+
+## Запасы
+
+Сессия определяет владельца. GET /api/inventory возвращает положительные остатки, GET /api/products/search?q= ищет по названию и алиасам. PUT /api/inventory/{product_id} устанавливает amount с опциональной проверкой previous. POST /api/inventory/consume принимает recipe_id, servings и operation_id, возвращает списанные и недостающие количества. Повтор операции возвращает сохранённый результат. PUT /api/carts/{object_id}/purchased возвращает отметки и возможное предупреждение warning.
+
+Оба магазина получают дефицит после агрегации и вычета запасов. При полном покрытии сохраняется успешная покупка за 0 ₽ без обращения к магазину. [Контракт хранения](data.md#запасы).

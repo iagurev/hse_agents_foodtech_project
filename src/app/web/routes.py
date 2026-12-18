@@ -11,9 +11,12 @@ from app.catalog.store import Catalog
 from app.config import Config
 from app.models import Result
 from app.shopping.comparison import RecipeComparison, compare_recipe
+from app.web import inventory
 from app.web.contracts import (
+    BalanceUpdate,
     CartEdit,
     ChatUpdate,
+    Cooking,
     Credentials,
     MemoryUpdate,
     ObjectTitle,
@@ -211,7 +214,49 @@ def register_routes(app: FastAPI, config: Config, store: WebStore, catalog: Cata
 
     @app.put("/api/carts/{object_id}/purchased")
     async def mark(object_id: str, body: PurchasedUpdate, uid: str = Depends(user)) -> dict:
-        return await app.state.editor.mark(uid, object_id, body.sku_id, body.purchased)
+        return await inventory.mark_purchase(store, catalog, uid, object_id, body.sku_id, body.purchased)
+
+    @app.get("/api/inventory")
+    async def stocks(uid: str = Depends(user)) -> list:
+        products = await catalog.products()
+        balances = await store.balances(uid)
+        return sorted(
+            [
+                inventory.summary(products[pid]) | dict(amount=amount)
+                for pid, amount in balances.items()
+                if pid in products
+            ],
+            key=lambda row: row["name"],
+        )
+
+    @app.get("/api/products/search")
+    async def search_products(q: str = Query(min_length=1, max_length=120), uid: str = Depends(user)) -> list:
+        query = q.strip().casefold().replace("ё", "е")
+        if not query:
+            return []
+        products = await catalog.products()
+        async with catalog.connection() as db:
+            aliases = await db.execute_fetchall("SELECT alias,product_id FROM product_aliases")
+        matches = {pid for alias, pid in aliases if query in alias.casefold().replace("ё", "е")}
+        found = [
+            p
+            for p in products.values()
+            if p.product_id in matches or query in p.name.casefold().replace("ё", "е")
+        ]
+        found.sort(
+            key=lambda p: (not p.name.casefold().replace("ё", "е").startswith(query), len(p.name), p.name)
+        )
+        return [inventory.summary(p) for p in found[:20]]
+
+    @app.put("/api/inventory/{product_id}")
+    async def set_stock(product_id: str, body: BalanceUpdate, uid: str = Depends(user)) -> dict:
+        if product_id not in await catalog.products():
+            raise HTTPException(404, "Продукт не найден")
+        return await inventory.set_balance(store, uid, product_id, body)
+
+    @app.post("/api/inventory/consume")
+    async def cook(body: Cooking, uid: str = Depends(user)) -> dict:
+        return await inventory.consume(store, catalog, uid, body)
 
     @app.get("/api/recipes")
     async def recipes(uid: str = Depends(user)) -> list:

@@ -39,8 +39,6 @@ class WebStore(Store):
                   report TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL,
                   PRIMARY KEY(chat_id,turn_id));
                 CREATE INDEX IF NOT EXISTS object_parent ON objects(parent_id);
-                CREATE TABLE IF NOT EXISTS purchased(
-                  object_id TEXT NOT NULL, sku_id TEXT NOT NULL, PRIMARY KEY(object_id,sku_id));
             """)
             columns = await (await db.execute("PRAGMA table_info(turns)")).fetchall()
             if "model_visible" not in {r["name"] for r in columns}:

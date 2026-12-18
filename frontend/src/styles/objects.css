@@ -524,3 +524,37 @@ input[aria-invalid='true'] {
 .shopping-summary h2 {
   overflow-wrap: anywhere;
 }
+
+.stock-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.stock-row span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.stock-row strong,
+.stock-row svg {
+  color: var(--green);
+  flex-shrink: 0;
+}
+.stock-summary {
+  margin: 16px 0;
+  padding: 14px;
+  background: var(--mint);
+  border-radius: var(--radius);
+}
+.stock-summary summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--green-dark);
+}
+.stock-summary p {
+  font-size: 14px;
+  margin: 12px 0 0;
+}

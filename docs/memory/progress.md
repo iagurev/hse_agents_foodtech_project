@@ -33,3 +33,5 @@
 - [Продуктовые решения](decisions.md) и [условия эксплуатации](known-issues.md).
 - [Карта кода и агент](../technical/architecture.md), [данные](../technical/data.md), [запуск и Langfuse](../technical/operations.md).
 - [Спецификации](../specs/README.md) и [этапы реализации](../plans/README.md).
+
+18.12.2026 · Реализованы [запасы](../specs/active/inventory.md). Общий прогон `uv run python -m pytest -q` дал 309 успешных тестов и один сбой импорта METRO на Windows. После расширения покрытия прошли 6 целевых проверок запасов, `uv run ruff check`, 6 frontend-тестов, `pnpm --dir frontend build` и сценарий Chrome 360 px. Для Windows подключена tzdata, поисковый индекс закрывает SQLite до переименования.

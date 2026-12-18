@@ -6,6 +6,7 @@ import { BackHeader, ErrorNote, ExternalLink, FoodImage, Loading, useRestoreScro
 import { mealTotals, ingredientAmount, cookingTime, servingDescription } from '../preview';
 import { Nutrition } from '../components/ui';
 import { RecipeStorePrices } from './RecipeStorePrices';
+import { Cooked } from './Inventory';
 import { cookingHandler } from '../mobile';
 
 function amountLabel(item: Recipe['ingredients'][number], servings: number) {
@@ -102,6 +103,9 @@ export function RecipeDetail({
                   </li>
                 ))}
               </ol>
+            </section>
+            <section>
+              <Cooked key={id} id={id} servings={servings} />
             </section>
             <section>
               <h2>Полезно знать</h2>

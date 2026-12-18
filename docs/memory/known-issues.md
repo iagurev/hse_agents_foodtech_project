@@ -14,3 +14,5 @@
 - [Android](../specs/active/android.md) · 17.12.2026. Проверен эмулятор API 36. До выпуска остаются физические устройства с обновлённым WebView, подписанная сборка и доступ к рабочему HTTPS-серверу. Локальный HTTP в Debug подходит только для тестовых данных.
 
 Параметры запуска и проверки — в [эксплуатации](../technical/operations.md), границы функциональности — в [продукте](../design/product.md).
+
+- 18.12.2026 · На Windows тест test_full_assortment_deduplication_nullable_fields_and_resume падает при импорте Unix-модуля fcntl в scripts/import_metro_assortment.py. Это касается отдельного сетевого импорта ассортимента.

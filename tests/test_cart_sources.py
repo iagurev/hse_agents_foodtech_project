@@ -335,3 +335,23 @@ async def test_large_cart_keeps_one_object_and_links_each_group_without_replay(s
     again = await shopper.run("u", "large", source, CartLimits(budget_rub=400), PersonContext(), RunUsage())
     assert again == result and len(gateway.links) == 2
     assert len((await store.list_objects("u", "cart")).data) == 1
+
+
+@pytest.mark.parametrize(("stock", "shop"), [(60, "vkusvill"), (100, "vkusvill"), (100, "metro")])
+async def test_stock_applied_once_before_search(store, catalog, stock, shop):
+    async with store.connection() as db:
+        await db.execute("INSERT INTO inventory VALUES('u','oats',?)", (stock,))
+        await db.commit()
+    gateway = Products()
+    shopper = Shopper(store, catalog, gateway, Selector())
+    source = RecipesSource.model_validate(dict(type="recipes", items=[dict(recipe_id="r1", servings=1)] * 2))
+    result = await shopper.run(
+        "u", "shopping", source, CartLimits(budget_rub=None), PersonContext(), RunUsage(), store=shop
+    )
+    CartResult.from_result(result)
+    assert result.data["inventory_used"][0]["used"] == stock
+    assert await store.balances("u") == {"oats": stock}
+    if stock == 100:
+        assert result.status == "ok" and result.data["subtotal_rub"] == 0 and not gateway.queries
+    else:
+        assert result.data["products"][0]["amount"] == 40

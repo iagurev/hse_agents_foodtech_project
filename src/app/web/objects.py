@@ -1,7 +1,6 @@
 import asyncio
 
 from fastapi import HTTPException
-from pydantic import JsonValue
 
 from app.catalog.store import Catalog
 from app.integrations.vkusvill import IntegrationError
@@ -86,17 +85,3 @@ class ObjectEditor:
                 await db.execute("SELECT sku_id FROM purchased WHERE object_id=?", (cart_id,))
             ).fetchall()
         return [r["sku_id"] for r in rows]
-
-    async def mark(self, user_id: str, cart_id: str, sku_id: str, purchased: bool) -> dict[str, JsonValue]:
-        current = await self.store.require_current(user_id, "cart", cart_id)
-        if sku_id not in {
-            (i.get("sku_id") or (i.get("product") or {}).get("sku_id")) for i in current["items"]
-        }:
-            raise HTTPException(404, "Товар не найден")
-        async with self.store.connection() as db:
-            if purchased:
-                await db.execute("INSERT OR IGNORE INTO purchased VALUES(?,?)", (cart_id, sku_id))
-            else:
-                await db.execute("DELETE FROM purchased WHERE object_id=? AND sku_id=?", (cart_id, sku_id))
-            await db.commit()
-        return {"purchased": await self.marks(user_id, cart_id)}

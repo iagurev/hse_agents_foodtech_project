@@ -3,6 +3,7 @@ import json
 import shutil
 import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path
 
 import numpy as np
@@ -60,7 +61,7 @@ def prepare_index(
         assert manifest["fingerprint"] == fingerprint and manifest["recipe_ids"] == ids
         for name, digest in manifest["artifacts"].items():
             assert sha256(target / name) == digest
-        docs = json.loads((target / "documents.json").read_text())
+        docs = json.loads((target / "documents.json").read_text(encoding="utf-8"))
         assert [d["recipe_id"] for d in docs] == ids
         matrix = np.load(target / "vectors.npy", allow_pickle=False) if encoder else None
         if matrix is not None:
@@ -70,7 +71,7 @@ def prepare_index(
                 and matrix.shape[1] > 0
                 and np.isfinite(matrix).all()
             )
-        with sqlite3.connect((target / "lexical.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+        with closing(sqlite3.connect((target / "lexical.sqlite").as_uri() + "?mode=ro", uri=True)) as db:
             assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
             assert [r[0] for r in db.execute("SELECT recipe_id FROM search ORDER BY rowid")] == ids
         return index_id, target, docs, matrix
@@ -80,7 +81,7 @@ def prepare_index(
     with tempfile.TemporaryDirectory(prefix="build-", dir=cache) as temporary:
         staging = Path(temporary)
         docs = []
-        with sqlite3.connect(staging / "lexical.sqlite") as db:
+        with closing(sqlite3.connect(staging / "lexical.sqlite")) as db, db:
             db.execute("CREATE VIRTUAL TABLE search USING fts5(recipe_id UNINDEXED,title,ingredients,method)")
             for recipe in recipes:
                 names = [products[i.product_id].name for i in recipe.ingredients]
@@ -103,7 +104,9 @@ def prepare_index(
                         " ".join(language.words(method)),
                     ),
                 )
-        (staging / "documents.json").write_text(json.dumps(docs, ensure_ascii=False, separators=(",", ":")))
+        (staging / "documents.json").write_text(
+            json.dumps(docs, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+        )
         matrix = encoder.encode([d["text"] for d in docs]) if encoder and docs else None
         if matrix is not None:
             if matrix.ndim != 2 or matrix.shape[0] != len(ids) or not np.isfinite(matrix).all():
