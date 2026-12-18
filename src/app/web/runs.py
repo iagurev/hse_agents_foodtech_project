@@ -265,9 +265,11 @@ class Runs:
             )
             await asyncio.shield(self._excluded(chat_id, turn_id, text, state["output"]))
         except Exception as exc:
+            cause = exc.__cause__
             logger.bind(
                 chat_id=chat_id,
                 error_type=type(exc).__name__,
+                cause_type=type(cause.__cause__ or cause).__name__ if cause else None,
                 status_code=getattr(exc, "status_code", None),
                 stage=state["state"],
             ).warning("Web turn failed")

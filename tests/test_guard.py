@@ -1,10 +1,61 @@
+import httpx
 import pytest
-from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.usage import RunUsage
 
+from app.config import Config
+from app.llm.provider import build_model
 from app.web.guard import InputGuard
+
+
+@pytest.mark.parametrize("failure", [httpx.ReadTimeout, httpx.ConnectError, httpx.RemoteProtocolError])
+async def test_guard_transport_failure_uses_fallback(failure: type[httpx.TransportError]) -> None:
+    config = Config(_env_file=None, openrouter_api_key="test")
+    calls = []
+
+    def unavailable(request: httpx.Request) -> httpx.Response:
+        calls.append("primary")
+        raise failure("Unavailable", request=request)
+
+    async def fallback(messages: list, info: object) -> ModelResponse:
+        calls.append("fallback")
+        return ModelResponse(parts=[TextPart('{"allowed":true,"message":""}')])
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(unavailable)) as client:
+        guard = InputGuard(build_model(config, client), fallback_model=FunctionModel(fallback))
+        usage = RunUsage()
+        decision = await guard.check("Собери покупки для выбранных блюд.", {}, [], usage)
+        assert decision.allowed
+        assert calls == ["primary", "fallback"]
+        assert usage.requests == 2
+
+
+async def test_guard_does_not_retry_unclassified_api_error() -> None:
+    def failed(messages: list, info: object) -> ModelResponse:
+        raise ModelAPIError("primary", "Unknown error")
+
+    def forbidden(messages: list, info: object) -> ModelResponse:
+        pytest.fail("Не повторять ошибку без подтверждения сетевого сбоя")
+
+    guard = InputGuard(FunctionModel(failed), fallback_model=FunctionModel(forbidden))
+    with pytest.raises(ModelAPIError):
+        await guard.check("Меню", {}, [], RunUsage())
+
+
+async def test_failed_guard_request_exhausts_last_attempt() -> None:
+    def unavailable(messages: list, info: object) -> ModelResponse:
+        raise ModelHTTPError(503, "primary", {})
+
+    def forbidden(messages: list, info: object) -> ModelResponse:
+        pytest.fail("Лимит запросов исчерпан")
+
+    usage = RunUsage()
+    guard = InputGuard(FunctionModel(unavailable), fallback_model=FunctionModel(forbidden), request_limit=1)
+    with pytest.raises(ModelHTTPError):
+        await guard.check("Меню", {}, [], usage)
+    assert usage.requests == 1
 
 
 @pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
@@ -61,6 +112,7 @@ async def test_fallback_failure_propagates_without_another_attempt():
         raise ModelHTTPError(503, "unavailable", {})
 
     guard = InputGuard(FunctionModel(unavailable), fallback_model=FunctionModel(unavailable))
+    usage = RunUsage()
     with pytest.raises(ModelHTTPError):
-        await guard.check("Меню", {}, [], RunUsage())
-    assert len(calls) == 2
+        await guard.check("Меню", {}, [], usage)
+    assert len(calls) == usage.requests == 2

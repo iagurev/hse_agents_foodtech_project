@@ -128,4 +128,6 @@ def create_guard(
         if config.guard_fallback_model
         else None
     )
-    return InputGuard(guard_model, tracing.instrumentation, fallback_model=fallback_model)
+    return InputGuard(
+        guard_model, tracing.instrumentation, fallback_model=fallback_model, request_limit=config.request_limit
+    )
