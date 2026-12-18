@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { operationId } from '../operationId';
 import {
   ArrowDown,
@@ -17,12 +17,54 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api, errorText, go, isActive } from '../api';
-import type { Chat, Turn, ChatDraft, ObjectReference } from '../api';
+import type { Chat, Turn, ChatDraft, ObjectReference, StockRetry } from '../api';
 import { ErrorNote, Loading, Sheet } from '../components/ui';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ArtifactCard, RecipePicker, References } from '../components/ChatCards';
 import { OperationStatus, ResponseTime } from '../components/ResponseStatus';
+import { nextReplyText } from '../replyText';
+
+function ReplyBody({
+  turn,
+  onReveal,
+  children,
+}: {
+  turn: Turn;
+  onReveal?: (cards: boolean) => void;
+  children: React.ReactNode;
+}) {
+  const active = isActive(turn.state);
+  const [animate] = useState(() => active && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [shown, setShown] = useState(turn.output);
+  const reveal = animate && onReveal && (active || turn.state === 'complete');
+  const output = reveal && turn.output.startsWith(shown) ? shown : turn.output;
+  const cards = !active && output === turn.output && turn.artifacts.length > 0;
+
+  useEffect(() => {
+    if (output === turn.output) {
+      if (shown !== output) setShown(output);
+      return;
+    }
+    const timer = window.setTimeout(() => setShown(nextReplyText(output, turn.output, active)), 32);
+    return () => window.clearTimeout(timer);
+  }, [output, shown, turn.output, active]);
+
+  useLayoutEffect(() => {
+    if (reveal) onReveal(cards);
+  }, [output, cards, reveal, onReveal]);
+
+  return (
+    <>
+      {output && (
+        <div className="markdown">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{output}</ReactMarkdown>
+        </div>
+      )}
+      {cards && <div className={reveal ? 'reply-cards-enter' : undefined}>{children}</div>}
+    </>
+  );
+}
 
 export function ChatScreen({
   userId,
@@ -50,11 +92,17 @@ export function ChatScreen({
   const [unread, setUnread] = useState(false);
   const feed = useRef<HTMLDivElement>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const lastAnswer = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const restored = useRef('');
   const submitting = useRef(false);
   const current = chats.find((c) => c.chat_id === chatId);
   const active = turns.find((t) => isActive(t.state));
+  const followReply = useCallback((cards: boolean) => {
+    if (!follow.current) return;
+    if (cards) lastAnswer.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    else bottom.current?.scrollIntoView({ block: 'end', behavior: 'instant' });
+  }, []);
   const refreshChats = useCallback(async () => {
     const rows = await api<Chat[]>('/chats');
     setChats(rows);
@@ -140,7 +188,7 @@ export function ChatScreen({
       events.close();
     };
   }, [active?.turn_id, chatId, refreshChats]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (loading) return;
     if (restored.current !== chatId && feed.current) {
       restored.current = chatId;
@@ -152,7 +200,8 @@ export function ChatScreen({
       }
     }
     if (follow.current) {
-      bottom.current?.scrollIntoView({ block: 'end', behavior: 'instant' });
+      const last = turns[turns.length - 1];
+      followReply(Boolean(last?.artifacts.length && !isActive(last.state)));
       setUnread(false);
     } else if (active) setUnread(true);
   }, [turns, loading]);
@@ -169,7 +218,11 @@ export function ChatScreen({
       setBusy(false);
     }
   }
-  async function send(instruction?: string, selectedReferences: ObjectReference[] = []) {
+  async function send(
+    instruction?: string,
+    selectedReferences: ObjectReference[] = [],
+    stockRetry?: StockRetry,
+  ) {
     const text = (instruction ?? draft).trim();
     const references = instruction === undefined ? composerDraft.references : selectedReferences;
     if (!text || active || busy || loading || submitting.current) return;
@@ -184,7 +237,12 @@ export function ChatScreen({
         select(id);
       }
       const key = `pending:${userId}:${id}`;
-      let pending: { id: string; text: string; references: ObjectReference[] } | null = null;
+      let pending: {
+        id: string;
+        text: string;
+        references: ObjectReference[];
+        stockRetry?: StockRetry;
+      } | null = null;
       try {
         pending = JSON.parse(localStorage.getItem(key) || 'null');
       } catch {
@@ -193,12 +251,14 @@ export function ChatScreen({
       if (
         !pending ||
         pending.text !== text ||
+        JSON.stringify(pending.stockRetry) !== JSON.stringify(stockRetry) ||
         JSON.stringify(pending.references) !== JSON.stringify(references)
       )
-        pending = { id: operationId(), text, references };
+        pending = { id: operationId(), text, references, stockRetry };
       localStorage.setItem(key, JSON.stringify(pending));
       const result = await api<{ turn_id: string; state: string }>(`/chats/${id}/turns`, 'POST', {
         turn_id: pending.id,
+        stock_retry: stockRetry,
         text,
         references: references.map(({ title: _title, ...reference }) => reference),
       });
@@ -288,36 +348,33 @@ export function ChatScreen({
             </div>
           </div>
         ) : (
-          turns.map((turn) => (
+          turns.map((turn, index) => (
             <div className="turn" key={turn.turn_id}>
               <div className="user-message">
                 {turn.text}
                 <References values={turn.references || []} />
               </div>
-              <div className="assistant-message">
+              <div className="assistant-message" ref={index === turns.length - 1 ? lastAnswer : null}>
                 <div className="assistant-label">
                   <Leaf size={15} />К столу
                   <ResponseTime turn={turn} />
                 </div>
-                {turn.output && (
-                  <div className="markdown">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.output}</ReactMarkdown>
-                  </div>
-                )}
-                {turn.artifacts
-                  .filter((card) => !card.selectable)
-                  .map((card) => (
-                    <ArtifactCard card={card} key={`${card.kind}:${card.id}`} />
-                  ))}
-                {turn.artifacts.some((c) => c.selectable) && (
-                  <RecipePicker
-                    key={`${chatId}:${turn.turn_id}`}
-                    cards={turn.artifacts.filter((c) => c.selectable)}
-                    storageKey={`recipes:${userId}:${chatId}:${turn.turn_id}`}
-                    disabled={Boolean(active) || busy}
-                    send={send}
-                  />
-                )}
+                <ReplyBody turn={turn} onReveal={index === turns.length - 1 ? followReply : undefined}>
+                  {turn.artifacts
+                    .filter((card) => !card.selectable)
+                    .map((card) => (
+                      <ArtifactCard card={card} key={`${card.kind}:${card.id}`} />
+                    ))}
+                  {turn.artifacts.some((c) => c.selectable) && (
+                    <RecipePicker
+                      key={`${chatId}:${turn.turn_id}`}
+                      cards={turn.artifacts.filter((c) => c.selectable)}
+                      storageKey={`recipes:${userId}:${chatId}:${turn.turn_id}`}
+                      disabled={Boolean(active) || busy}
+                      send={send}
+                    />
+                  )}
+                </ReplyBody>
                 {isActive(turn.state) && <OperationStatus turn={turn} />}
                 {['cancelled', 'interrupted'].includes(turn.state) && (
                   <small className="muted">Выполнение остановлено</small>

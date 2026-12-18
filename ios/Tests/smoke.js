@@ -83,6 +83,24 @@ await send();
 await fetch("/api/test/finish");
 await wait(() => !el(".send.stop"), "final SSE event");
 
+location.hash = "/inventory?from=%2Fcarts";
+await click(".photo-start");
+const canvas = document.createElement("canvas");
+const jpeg = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg"));
+const files = new DataTransfer();
+for (const name of ["first.jpg", "second.jpg"])
+  files.items.add(new File([jpeg], name, {type: "image/jpeg"}));
+const gallery = el(".photo-flow input[multiple]");
+gallery.files = files.files;
+gallery.dispatchEvent(new Event("change", { bubbles: true }));
+await wait(() => document.querySelectorAll(".photo-thumb img").length === 2 &&
+  el(".photo-thumb img").naturalWidth > 0, "inventory previews");
+await click(".photo-flow .primary");
+await wait(() => el(".photo-item input")?.value === "500", "summed photos");
+input(".photo-item input", "600");
+await click(".photo-flow .primary");
+await wait(() => el(".stock-row strong")?.innerText.includes("600"), "inventory confirmation");
+await click(".page-header button");
 for (const name of ["plans", "carts", "recipes"])
   await click('a[href="#/' + name + '"]');
 await visible(".search-field input");

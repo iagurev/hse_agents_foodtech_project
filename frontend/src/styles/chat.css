@@ -97,6 +97,15 @@
   font-size: 14px;
   line-height: 1.65;
 }
+.reply-cards-enter {
+  animation: reply-cards-in 0.22s ease-out;
+}
+@keyframes reply-cards-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
 .assistant-message {
   margin-top: 22px;
   font-size: 14px;

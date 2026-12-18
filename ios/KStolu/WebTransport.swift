@@ -34,7 +34,8 @@ struct Server {
         guard let target = destination.url else { throw URLError(.badURL) }
 
         // Recreate the request. Only URLSession can supply the server's HttpOnly cookie.
-        var request = URLRequest(url: target, timeoutInterval: 100)
+        let photo = method == "POST" && url.path == "/api/inventory/recognize"
+        var request = URLRequest(url: target, timeoutInterval: photo ? 240 : 100)
         request.httpMethod = method
         if let body = input.httpBody {
             request.httpBody = body
@@ -42,7 +43,7 @@ struct Server {
             request.httpBodyStream = stream
         }
         if request.httpBody != nil || request.httpBodyStream != nil {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(photo ? "image/jpeg" : "application/json", forHTTPHeaderField: "Content-Type")
         }
         if url.path.hasSuffix("/events") {
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
@@ -126,7 +127,7 @@ final class WebTransport: NSObject, WKURLSchemeHandler {
         }
         let data = try Data(contentsOf: file, options: .mappedIfSafe)
         let policy =
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
             + "object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
         let headers = ["Content-Type": type, "Content-Security-Policy": policy]
         task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!)

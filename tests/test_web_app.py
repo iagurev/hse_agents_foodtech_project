@@ -12,6 +12,7 @@ from pydantic_ai.messages import (
     ModelRequest,
     ModelResponse,
     TextPart,
+    ToolCallPart,
     ToolReturnPart,
     UserPromptPart,
 )
@@ -78,7 +79,8 @@ class Harness:
         self.wait = None
         self.initial_usage = []
 
-    async def run(self, user_id, chat_id, text, turn_id, emit, usage, task_seconds):
+    async def run(self, user_id, chat_id, text, turn_id, emit, usage, task_seconds, stock_retry=None):
+        self.stock_retry = stock_retry
         self.calls += 1
         self.initial_usage.append(usage.requests)
         await emit({"type": "text_delta", "text": "Ответ"})
@@ -769,33 +771,27 @@ async def test_recipe_image_delivery_limits_cache_and_sources(web, recipe, monke
     assert (await web.client.get("/api/recipes/r1/image")).status_code == 401
 
 
-async def test_opened_recipes_are_final_selection_for_live_and_reload(web):
+async def test_opening_one_recipe_keeps_all_results_for_live_and_reload(web):
     from app.web.presentation import project_cards
 
-    search = Result(
-        data={
-            "recipes": [
-                {"recipe_id": "r1", "title": "Первое"},
-                {"recipe_id": "r2", "title": "Второе"},
-            ]
-        }
-    )
-    chosen = Result(data={"recipes": [{"recipe_id": "r2", "title": "Второе"}]})
+    search = Result(data={"recipes": [{"recipe_id": f"r{i}", "title": f"Блюдо {i}"} for i in range(1, 6)]})
+    chosen = Result(data={"recipes": [{"recipe_id": "r2", "title": "Блюдо 2"}]})
     calls = [("search_recipes", search), ("get_recipes", chosen), ("search_recipes", search)]
-    live = [card for tool, result in calls for card in artifacts(result, tool)]
+    live = []
+    for tool, result in calls:
+        live.extend(artifacts(result, tool))
+        expected = await project_cards(web.store, web.catalog, web.uid, live)
+        assert [c["id"] for c in expected] == ["r1", "r2", "r3", "r4", "r5"]
+        assert all(c["selectable"] for c in expected)
     raw = ModelMessagesTypeAdapter.dump_json(
         [
             ModelRequest(parts=[ToolReturnPart(tool, result.model_dump(mode="json"), f"c{i}")])
             for i, (tool, result) in enumerate(calls)
         ]
     ).decode()
-    expected = await project_cards(web.store, web.catalog, web.uid, live)
-    assert [c["id"] for c in expected] == ["r2"]
-    assert expected[0]["selectable"] and "_opened" not in expected[0]
     assert (
         await project_cards(web.store, web.catalog, web.uid, project_messages(raw)["artifacts"]) == expected
     )
-    assert len(await project_cards(web.store, web.catalog, web.uid, artifacts(search, "search_recipes"))) == 2
 
 
 @pytest.mark.parametrize("activity", [None, "inactive", "low_active", "active", "very_active"])
@@ -1035,16 +1031,60 @@ async def test_inventory_weighted_and_unknown_packages(web):
     assert await web.store.balances(web.uid) == {}
 
 
+async def test_inventory_retry_from_history(web):
+    coverage = dict(servings=2, percent=100, missing=[])
+    raw = ModelMessagesTypeAdapter.dump_json(
+        [
+            ModelResponse(parts=[ToolCallPart("search_recipes", '{"inventory_mode":"only"}', "c")]),
+            ModelRequest(
+                parts=[
+                    ToolReturnPart(
+                        "search_recipes",
+                        {"data": {"recipes": [{"recipe_id": "r1", "coverage": coverage}]}},
+                        "c",
+                    )
+                ]
+            ),
+        ]
+    ).decode()
+    card = project_messages(raw)["artifacts"][0]
+    assert card["coverage"]["inventory_mode"] == "only"
+    cid = await chat(web)
+    await web.client.put("/api/inventory/oats", json={"amount": 110})
+    body = dict(
+        turn_id="retry",
+        text="Предложи другое только из запасов.",
+        references=[dict(kind="recipe", id="r1")],
+        stock_retry=dict(inventory_mode="only", servings=2),
+    )
+    url = f"/api/chats/{cid}/turns"
+    assert (await web.client.post(url, json=body)).status_code == 200
+    await complete(web, cid)
+    stock = web.harness.stock_retry
+    assert stock.only and stock.servings == 2 and stock.excluded == {"r1"}
+    assert stock.balances == {"oats": 110}
+    await web.client.post(url, json=dict(turn_id="next", text="Найди суп"))
+    await complete(web, cid)
+    assert web.harness.stock_retry is None
+
+
 async def test_inventory_recipe_search(web, no_recipe_limits):
     body = dict(query="", limits=no_recipe_limits.model_dump(), inventory_mode="prefer")
     url = "/api/recipes/search"
     assert (await web.client.post(url, json=body)).json()["data"]["recipes"] == []
+    await web.client.put("/api/inventory/oats", json={"amount": 10})
+    response = await web.client.post(url, json=body)
+    assert response.status_code == 200
+    assert response.json()["data"]["recipes"] == []
     await web.client.put("/api/inventory/oats", json={"amount": 40})
     result = (await web.client.post(url, json=body)).json()
     card = result["data"]["recipes"][0]
     assert card["coverage"]["percent"] == 80
+    assert card["coverage"]["inventory_mode"] == "prefer"
     assert card["coverage"]["missing"][0]["amount"] == 10
-    assert (await web.client.post(url, json=body | {"inventory_mode": "only"})).json()["data"]["recipes"] == []
+    assert (await web.client.post(url, json=body | {"inventory_mode": "only"})).json()["data"][
+        "recipes"
+    ] == []
     assert (await web.client.get("/api/inventory")).json()[0]["amount"] == 40
     from app.web.presentation import project_cards
 

@@ -1,5 +1,6 @@
 import math
 from dataclasses import dataclass, field
+from typing import Literal
 
 from app.models import NormalizedProduct, Recipe, Record
 
@@ -11,6 +12,7 @@ class Shortage(Record):
 
 
 class Coverage(Record):
+    inventory_mode: Literal["prefer", "only"] = "prefer"
     percent: float
     servings: float
     missing: list[Shortage]
@@ -23,8 +25,8 @@ class StockSearch:
     balances: dict[str, float]
     servings: float
     only: bool
+    excluded: frozenset[str] = frozenset()
     matches: dict[str, Coverage] = field(default_factory=dict, init=False)
-    closest: dict[str, Coverage] = field(default_factory=dict, init=False)
 
     def evaluate(self, recipe: Recipe, products: dict[str, NormalizedProduct]) -> None:
         """Сохраняет покрытие подходящего рецепта.
@@ -32,6 +34,8 @@ class StockSearch:
         :param recipe: Рецепт на базовую порцию
         :param products: Справочник единиц и названий
         """
+        if recipe.recipe_id in self.excluded:
+            return
         amounts: dict[str, float] = {}
         for item in recipe.ingredients:
             amounts[item.product_id] = amounts.get(item.product_id, 0) + item.amount
@@ -50,7 +54,10 @@ class StockSearch:
                 missing[pid] = required - available
             fractions.append(min(1, available / required))
         ratio = math.fsum(fractions) / len(amounts)
-        coverage = Coverage(
+        if ratio < 0.8 and not math.isclose(ratio, 0.8, rel_tol=1e-12):
+            return
+        self.matches[recipe.recipe_id] = Coverage(
+            inventory_mode="only" if self.only else "prefer",
             percent=min(99.9, round(100 * ratio, 1)) if missing else 100,
             servings=self.servings,
             missing=[
@@ -58,10 +65,6 @@ class StockSearch:
                 for pid, amount in missing.items()
             ],
         )
-        if ratio >= 0.8 or math.isclose(ratio, 0.8, rel_tol=1e-12):
-            self.matches[recipe.recipe_id] = coverage
-        elif ratio > 0:
-            self.closest[recipe.recipe_id] = coverage
 
     def prioritize(self, ranked: list[str]) -> list[str]:
         """Сохраняет порядок релевантности внутри каждой группы.
@@ -71,10 +74,5 @@ class StockSearch:
         """
         full = [rid for rid in ranked if not self.matches[rid].missing]
         if len(full) < 3 and not self.only:
-            full.extend(rid for rid in ranked if rid in self.matches and self.matches[rid].missing)
-        if not full and not self.only:
-            full = sorted(
-                (rid for rid in ranked if rid in self.closest),
-                key=lambda rid: (-self.closest[rid].percent, ranked.index(rid)),
-            )
+            full.extend(rid for rid in ranked if self.matches[rid].missing)
         return full

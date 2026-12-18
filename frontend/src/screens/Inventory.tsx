@@ -60,18 +60,15 @@ export function Inventory() {
     <>
       <BackHeader title="Запасы" back="/carts" />
       <div className="page-content stock">
-        {items &&
-          location.protocol !== 'kstolu:' &&
-          !window.kstoluCook &&
-          !/; wv\)/.test(navigator.userAgent) && (
-            <PhotoInventory
-              saved={(rows) => {
-                setItems(rows);
-                setQ('');
-                setError('');
-              }}
-            />
-          )}
+        {items && (
+          <PhotoInventory
+            saved={(rows) => {
+              setItems(rows);
+              setQ('');
+              setError('');
+            }}
+          />
+        )}
         <input
           type="search"
           aria-label="Найти продукт"

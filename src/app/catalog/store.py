@@ -332,7 +332,7 @@ class Catalog:
             for recipe in recipes:
                 stock.evaluate(recipe, products)
             index = {r.recipe_id: r for r in recipes}
-            ids = stock.prioritize([*stock.matches, *stock.closest])[:10]
+            ids = stock.prioritize(list(stock.matches))[:10]
             return Result(
                 data={
                     "recipes": [

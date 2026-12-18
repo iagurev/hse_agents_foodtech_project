@@ -19,6 +19,7 @@ import java.util.Set;
 
 public final class MainActivity extends Screen {
     private WebView web;
+    private PhotoChooser photos;
     private FrameLayout container;
     private AlertDialog dialog;
 
@@ -41,8 +42,15 @@ public final class MainActivity extends Screen {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         web.setWebViewClient(new LocalClient(this, server));
+        photos = new PhotoChooser(this, server);
+        web.setWebChromeClient(photos);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             Set<String> allowed = Collections.singleton(server.origin);
+            WebViewCompat.addWebMessageListener(web, "kstoluPhotos", allowed,
+                    (view, message, origin, main, reply) -> {
+                        if (main && message.getType() == WebMessageCompat.TYPE_STRING
+                                && "clear".equals(message.getData())) photos.clear();
+                    });
             WebViewCompat.addWebMessageListener(web, "kstoluCook", allowed,
                     (view, message, origin, main, reply) -> {
                         if (!main || message.getType() != WebMessageCompat.TYPE_STRING) return;
@@ -112,6 +120,7 @@ public final class MainActivity extends Screen {
     }
 
     @Override protected void onDestroy() {
+        photos.clear();
         if (dialog != null) dialog.dismiss();
         container.removeView(web);
         web.destroy();

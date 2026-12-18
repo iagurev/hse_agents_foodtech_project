@@ -57,10 +57,16 @@ class ObjectReference(Record):
     servings: Annotated[Number, Field(gt=0)] | None = None
 
 
+class StockRetry(Record):
+    inventory_mode: Literal["prefer", "only"]
+    servings: Number = Field(gt=0)
+
+
 class TurnRequest(Record):
     turn_id: str = Field(min_length=1, max_length=128)
     text: str = Field(min_length=1)
     references: list[ObjectReference] = Field(default_factory=list, max_length=50)
+    stock_retry: StockRetry | None = None
 
 
 class ServingEdit(Record):

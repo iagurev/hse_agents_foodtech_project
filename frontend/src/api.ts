@@ -12,10 +12,16 @@ export async function api<T>(path: string, method = 'GET', body?: unknown, signa
     method,
     credentials: 'same-origin',
     signal,
-    headers: body === undefined || body instanceof Blob ? undefined : { 'Content-Type': 'application/json' },
-    body: body instanceof Blob ? body : JSON.stringify(body),
+    headers:
+      body === undefined
+        ? undefined
+        : { 'Content-Type': body instanceof Blob ? body.type : 'application/json' },
+    body: body instanceof Blob ? await body.arrayBuffer() : JSON.stringify(body),
   });
-  const data = await response.json();
+  const data = await response.json().catch((error: unknown) => {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new ApiError(response.status, 'Не удалось получить ответ сервера. Попробуйте ещё раз.');
+  });
   if (!response.ok) {
     const message =
       typeof data.detail === 'string'
@@ -97,7 +103,12 @@ export interface Recipe {
   nutrition: { kcal: number; protein_g: number; fat_g: number; carbs_g: number };
   cost: { mean_rub: number; min_rub: number; max_rub: number };
 }
+export interface StockRetry {
+  inventory_mode: 'prefer' | 'only';
+  servings: number;
+}
 export interface RecipeCoverage {
+  inventory_mode?: StockRetry['inventory_mode'];
   percent: number;
   servings: number;
   missing: { name: string; amount: number; unit: 'g' | 'ml' | 'pcs' }[];

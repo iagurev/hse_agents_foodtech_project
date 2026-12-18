@@ -99,11 +99,46 @@ function PhotoSheet({ saved, close }: Props & { close: () => void }) {
   const [error, setError] = useState('');
   const [operation] = useState(operationId);
   const controller = useRef<AbortController | null>(null);
-  useEffect(() => () => controller.current?.abort(), []);
+  const [choosing, setChoosing] = useState(false);
+  useEffect(
+    () => () => {
+      controller.current?.abort();
+      window.kstoluPhotos?.postMessage('clear');
+    },
+    [],
+  );
+
+  async function choose(source: 'camera' | 'gallery') {
+    const picker = window.webkit?.messageHandlers?.photos;
+    if (!picker) {
+      const input = source === 'camera' ? camera : gallery;
+      input.current?.click();
+      return;
+    }
+    setChoosing(true);
+    setError('');
+    try {
+      const photos = await picker.postMessage({ source, limit: 5 - files.length });
+      const selected = photos.map((encoded, index) => {
+        const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+        return new File([bytes], 'photo-' + (files.length + index + 1) + '.jpg', { type: 'image/jpeg' });
+      });
+      appendFiles(selected);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setChoosing(false);
+    }
+  }
 
   function append(input: HTMLInputElement) {
-    const next = [...files, ...Array.from(input.files ?? [])];
+    const selected = Array.from(input.files ?? []);
     input.value = '';
+    appendFiles(selected);
+  }
+
+  function appendFiles(selected: File[]) {
+    const next = [...files, ...selected];
     if (next.length > 5) {
       setError('Можно выбрать до пяти фото за раз.');
       return;
@@ -184,7 +219,7 @@ function PhotoSheet({ saved, close }: Props & { close: () => void }) {
                 <Thumbnail
                   file={file}
                   key={i}
-                  disabled={!!progress}
+                  disabled={!!progress || choosing}
                   remove={() => {
                     setFiles(files.filter((_, n) => n !== i));
                     setError('');
@@ -192,20 +227,25 @@ function PhotoSheet({ saved, close }: Props & { close: () => void }) {
                 />
               ))}
             </div>
-            {files.length < 5 && !progress && (
+            {files.length < 5 && !progress && !choosing && (
               <>
-                <button className="secondary full" onClick={() => camera.current?.click()}>
+                <button className="secondary full" onClick={() => choose('camera')}>
                   <Camera size={20} />
                   Сделать снимок
                 </button>
-                <button className="secondary full" onClick={() => gallery.current?.click()}>
+                <button className="secondary full" onClick={() => choose('gallery')}>
                   <Images size={20} />
                   Выбрать из галереи
                 </button>
               </>
             )}
             <ErrorNote text={error} />
-            <button className="primary full" disabled={!files.length || !!progress} onClick={recognize}>
+            {choosing && <Loading />}
+            <button
+              className="primary full"
+              disabled={!files.length || !!progress || choosing}
+              onClick={recognize}
+            >
               {progress ? 'Распознаём фото ' + progress + ' из ' + files.length + '…' : 'Распознать продукты'}
             </button>
           </>

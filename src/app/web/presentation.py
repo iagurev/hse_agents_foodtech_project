@@ -6,7 +6,13 @@ from urllib.parse import quote, urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, JsonValue
-from pydantic_ai.messages import ModelMessagesTypeAdapter, TextPart, ToolReturnPart, UserPromptPart
+from pydantic_ai.messages import (
+    ModelMessagesTypeAdapter,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 
 from app.catalog.store import Catalog
 from app.models import Result
@@ -115,19 +121,14 @@ async def project_cards(
     """Выбирает новейшую из полученных в этом ответе версий каждой цепочки."""
     if labels is None:
         labels = await object_labels(store, catalog, user_id)
-    opened = {c["id"] for c in cards if c.get("_opened")}
     merged = {}
     for card in cards:
-        if card["kind"] == "recipe" and opened and card["id"] not in opened:
-            continue
         meta = labels.get(card["id"], {})
         key = (card["kind"], meta.get("root_id", card["id"]))
         previous = merged.get(key, {})
         if labels.get(previous.get("id"), {}).get("sequence", 0) > meta.get("sequence", 0):
             continue
-        merged[key] = {k: v for k, v in card.items() if k != "_opened"} | {
-            k: v for k, v in meta.items() if k != "sequence"
-        }
+        merged[key] = card | {k: v for k, v in meta.items() if k != "sequence"}
         if previous.get("coverage") and not card.get("coverage"):
             merged[key]["coverage"] = previous["coverage"]
         if previous.get("selectable"):
@@ -172,7 +173,6 @@ def artifacts(content: object, tool_name: str | None = None) -> list[dict[str, J
                         **({"coverage": row["coverage"]} if row.get("coverage") else {}),
                         "base_serving": row.get("base_serving"),
                         "selectable": kind == "recipe" and tool_name in {"search_recipes", "get_recipes"},
-                        "_opened": kind == "recipe" and tool_name == "get_recipes",
                         "minutes": row.get("total_minutes"),
                         "kcal": row.get("nutrition", {}).get("kcal"),
                         "total": row.get("subtotal_rub"),
@@ -188,14 +188,27 @@ def artifacts(content: object, tool_name: str | None = None) -> list[dict[str, J
 def project_messages(raw: str) -> dict[str, JsonValue]:
     messages = ModelMessagesTypeAdapter.validate_json(raw)
     users, texts, cards = [], [], []
+    strict_calls = set()
     for message in messages:
         for part in message.parts:
             if isinstance(part, UserPromptPart) and isinstance(part.content, str):
                 users.append(part.content)
             elif isinstance(part, TextPart):
                 texts.append(part.content)
+            elif isinstance(part, ToolCallPart) and part.tool_name == "search_recipes":
+                # В старых карточках режим сохранился только в аргументах вызова.
+                try:
+                    if part.args_as_dict().get("inventory_mode") == "only":
+                        strict_calls.add(part.tool_call_id)
+                except (ValueError, AssertionError):
+                    continue
             elif isinstance(part, ToolReturnPart):
-                cards.extend(artifacts(part.content, part.tool_name))
+                found = artifacts(part.content, part.tool_name)
+                if part.tool_call_id in strict_calls:
+                    for card in found:
+                        if isinstance(coverage := card.get("coverage"), dict):
+                            coverage.setdefault("inventory_mode", "only")
+                cards.extend(found)
     return {"text": "\n".join(users), "output": "\n\n".join(texts), "artifacts": cards}
 
 

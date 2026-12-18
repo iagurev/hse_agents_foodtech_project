@@ -138,7 +138,9 @@ def register_routes(app: FastAPI, config: Config, store: WebStore, catalog: Cata
 
     @app.post("/api/chats/{chat_id}/turns")
     async def turn(chat_id: str, body: TurnRequest, uid: str = Depends(user)) -> dict:
-        return await app.state.runs.start(uid, chat_id, body.turn_id, body.text, body.references)
+        return await app.state.runs.start(
+            uid, chat_id, body.turn_id, body.text, body.references, body.stock_retry
+        )
 
     @app.post("/api/chats/{chat_id}/stop")
     async def stop(chat_id: str, uid: str = Depends(user)) -> dict:

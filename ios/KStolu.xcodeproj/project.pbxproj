@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		041CC71A47E4492A93821250 /* PhotoPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 041CC71A47E4492A93821251 /* PhotoPicker.swift */; };
 		0F78C0082E4820A48822518A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 577378A74C20A208DB7ACC67 /* Assets.xcassets */; };
 		533E95FFD6F699883ACE8B24 /* WebClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37FE6D9DA55FB62BA736B45D /* WebClient.swift */; };
 		5C041EC67A34B3221E0DBA55 /* KStoluApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44A75234508A496E5DC26CFC /* KStoluApp.swift */; };
@@ -15,6 +16,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		041CC71A47E4492A93821251 /* PhotoPicker.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PhotoPicker.swift; sourceTree = "<group>"; };
 		37FE6D9DA55FB62BA736B45D /* WebClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WebClient.swift; sourceTree = "<group>"; };
 		44A75234508A496E5DC26CFC /* KStoluApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KStoluApp.swift; sourceTree = "<group>"; };
 		507DFE429A6E4C26AF1169EA /* Config.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
@@ -63,6 +65,7 @@
 				E2A3E18E9E28CD63FE0F804C /* CookingView.swift */,
 				44A75234508A496E5DC26CFC /* KStoluApp.swift */,
 				37FE6D9DA55FB62BA736B45D /* WebClient.swift */,
+				041CC71A47E4492A93821251 /* PhotoPicker.swift */,
 				75FFADE1F50052966018CF17 /* WebTransport.swift */,
 				577378A74C20A208DB7ACC67 /* Assets.xcassets */,
 			);
@@ -183,6 +186,7 @@
 				5FC6FE1EA825758E6D690855 /* CookingView.swift in Sources */,
 				5C041EC67A34B3221E0DBA55 /* KStoluApp.swift in Sources */,
 				533E95FFD6F699883ACE8B24 /* WebClient.swift in Sources */,
+				041CC71A47E4492A93821250 /* PhotoPicker.swift in Sources */,
 				A3C7D237CC04EBD2C02F8F16 /* WebTransport.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

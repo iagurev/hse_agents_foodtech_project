@@ -17,6 +17,7 @@ from pydantic_ai.usage import RunUsage
 from app.assistant.agent import build_agent
 from app.assistant.compaction import history_for_model
 from app.assistant.session import Session
+from app.catalog.search.stock import StockSearch
 from app.config import Config
 from app.models import Product, Result
 
@@ -74,6 +75,46 @@ def test_reasoning_removed_from_completed_history_only() -> None:
     assert not any(isinstance(p, ThinkingPart) for m in copy for p in m.parts)
     assert copy[1].parts[0].tool_call_id == copy[2].parts[0].tool_call_id
     assert ModelMessagesTypeAdapter.validate_json(ModelMessagesTypeAdapter.dump_json(copy)) == copy
+
+
+@pytest.mark.parametrize("only", [False, True])
+async def test_retry_enforces_stock_when_model_omits_it(
+    store, catalog_writer, recipe, product, counter, no_recipe_limits, only
+) -> None:
+    other = recipe.model_copy(update={"recipe_id": "other"})
+    catalog = catalog_writer([product], [recipe, other])
+    results = []
+
+    def respond(messages, info):
+        returned = [p for m in messages for p in m.parts if isinstance(p, ToolReturnPart)]
+        if not returned:
+            assert any(
+                "Предложить другое" in (m.instructions or "") for m in messages if isinstance(m, ModelRequest)
+            )
+            args = dict(query="", limits=no_recipe_limits.model_dump(), inventory_mode="off", servings=1)
+            return ModelResponse(parts=[ToolCallPart("search_recipes", args, "search")])
+        results.append(returned[-1].model_response_object())
+        if len(returned) == 1:
+            return ModelResponse(parts=[ToolCallPart("get_recipes", {"recipe_ids": ["r1", "other"]}, "get")])
+        return ModelResponse(parts=[TextPart("Готово")])
+
+    session = Session(
+        Config(_env_file=None),
+        build_agent(FunctionModel(respond)),
+        store,
+        catalog,
+        NoProducts(),
+        SummaryGenerator(),
+        counter=counter,
+    )
+    retry = StockSearch({"oats": 80}, 2, only, excluded=frozenset({"r1"}))
+    report = await session.run("u", "c", "Предложи другое", stock_retry=retry)
+    assert report["text"] == "Готово"
+    assert len(results) == 2
+    for result in results:
+        assert [r["recipe_id"] for r in result["data"]["recipes"]] == ([] if only else ["other"])
+    if not only:
+        assert results[0]["data"]["recipes"][0]["coverage"]["percent"] == 80
 
 
 async def test_real_sdk_loop_and_chat_isolation(store, catalog, tmp_path, counter) -> None:

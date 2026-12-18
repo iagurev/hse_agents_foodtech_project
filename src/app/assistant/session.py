@@ -26,6 +26,7 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 from app.assistant.compaction import Compaction, CompactionError, dialogue_text
 from app.assistant.context import Context
 from app.catalog.search.service import RecipeRetriever
+from app.catalog.search.stock import StockSearch
 from app.catalog.store import Catalog
 from app.config import Config
 from app.integrations.vkusvill import Products
@@ -95,6 +96,7 @@ class Session:
         emit: EventSink | None = None,
         usage: RunUsage | None = None,
         task_seconds: float | None = None,
+        stock_retry: StockSearch | None = None,
     ) -> dict[str, JsonValue]:
         """Выполняет один ход; повтор доставки возвращает сохранённый ответ.
 
@@ -103,6 +105,7 @@ class Session:
         :param text: Текущая реплика
         :param turn_id: Стабильный ключ доставки; новый при отсутствии
         :param emit: Получатель событий инструментов и текста
+        :param stock_retry: Запасы и исключённые блюда для повторной подборки этого хода
         :return: Ответ, состояние исполнения и измерения
         """
         async with self.locks.setdefault(chat_id, asyncio.Lock()):
@@ -142,6 +145,7 @@ class Session:
                 self.retriever,
                 emit,
                 metro_mcp=self.shopper.metro_mcp,
+                stock_retry=stock_retry,
             )
             usage = usage if usage is not None else RunUsage()
             started = time.monotonic()

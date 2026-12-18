@@ -4,6 +4,14 @@
 
 ## Приложение
 
+18.12.2026 · «Предложить другое» сохраняет [условия подбора из запасов](../specs/active/inventory.md). В Chrome 360 px с подменой API проверены три режима кнопки из истории. Вызов модели с отключёнными запасами проверен через FunctionModel. Прошли 122 проверки pytest по test_storage_session, test_contracts_planning, test_web_app и test_retrieval с повторным прогоном последнего после уточнения проверки режима, uv run ruff check, pnpm --dir frontend build и 9 тестов Node.
+
+18.12.2026 · Исправлен HTTP 500 при подборе из запасов. RAG и резервный поиск отсекают покрытие ниже 80% до ранжирования. Прошли uv run python -m pytest -q tests/test_retrieval.py tests/test_web_app.py (90), Ruff по изменённым файлам, pnpm --dir frontend build, node --test frontend/test/*.test.mjs (9). В Chrome 360 px проверены пустая выдача и текстовый HTTP 500 с подменой API.
+
+18.12.2026 · [Чат](../specs/active/mobile-web-app.md) постепенно показывает новый ответ с первого фрагмента SSE, затем проявляет карточки. Прошли pnpm --dir frontend build, node --test frontend/test/*.test.mjs (9) и Chrome 360 px с имитацией API и SSE (поток, ответ целиком, уменьшение движения, остановка, история).
+
+18.12.2026 · Подключены камера и выбор фото для Android и iOS. Общий сценарий из ios/Tests/smoke.js прошёл в Chromium с временной SQLite и тестовым распознаванием двух JPEG по 250 г, правкой до 600 г и подтверждением. Проверены отмена и правки с имитацией моста iOS. Прошли сборка frontend, 7 frontend-тестов, 5 проверок pytest по inventory и Ruff. Нативные сборки и проверка на устройствах ожидают Android SDK и Xcode.
+
 18.12.2026 · В [запасах](../specs/active/inventory.md) доступно пополнение по фото. Проверены SDK с имитацией OpenRouter и Chromium 360/390 px с тестовыми файлами и подменой API. Физическая камера и качество живой модели пока не проверены. `uv run python -m pytest -q --tb=short` — 313 успешных, один известный сбой fcntl в импорте METRO на Windows. Прошли `uv run ruff check`, `node --test frontend/test/*.test.mjs` (7 тестов) и `pnpm --dir frontend build`.
 
 - Мобильный React/Vite-интерфейс: чат, планы, рецепты, покупки и настройки. Анкета состоит из обязательного и дополнительного шагов.
@@ -39,3 +47,5 @@
 18.12.2026 · Реализованы [запасы](../specs/active/inventory.md). Общий прогон `uv run python -m pytest -q` дал 309 успешных тестов и один сбой импорта METRO на Windows. После расширения покрытия прошли 6 целевых проверок запасов, `uv run ruff check`, 6 frontend-тестов, `pnpm --dir frontend build` и сценарий Chrome 360 px. Для Windows подключена tzdata, поисковый индекс закрывает SQLite до переименования.
 
 18.12.2026 · Подбор из запасов в чате и «Рецептах». Прошли uv run python -m pytest -q tests/test_retrieval.py tests/test_contracts_planning.py tests/test_web_app.py (108), uv run ruff check, node --test frontend/test/*.test.mjs (7), pnpm --dir frontend build и Chrome 360 px с подменой API. Медиана 20 поисков без текста по 693 рецептам с синтетическими остатками в памяти — 14,7 мс без чтения остатков и LLM. Живая модель и устройства не проверялись.
+18.12.2026 · Чат сохраняет все найденные блюда после открытия одного рецепта. Проверены пять карточек, повторный поиск и загрузка истории. Прошли uv run python -m pytest -q tests/test_web_app.py tests/test_contracts_planning.py (67) и uv run ruff check.
+18.12.2026 · Карточки появляются под готовым ответом. В Chrome 360 px с имитацией API и SSE проверены позиция текста, разворачивание двух карточек до пяти, сворачивание, выбор и порции после перезагрузки. Прошли pnpm --dir frontend build и node --test frontend/test/*.test.mjs (7).

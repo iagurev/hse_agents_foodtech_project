@@ -2,6 +2,7 @@ import asyncio
 import socket
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import uvicorn
 from fastapi import Request
@@ -10,9 +11,19 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from app.catalog.store import Catalog
 from app.config import Config
 from app.shopping.service import Shopper
+from app.web.inventory_photo import Detection, PhotoResult
 from app.web.server import create_app
 from app.web.storage import WebStore
 from tests.test_web_app import Guard, Harness, Products
+
+
+class PhotoAgent:
+    async def run(self, prompt: list) -> SimpleNamespace:
+        directory, photo = prompt
+        assert photo.data.startswith(b"\xff\xd8")
+        key = next(line.split("\t")[0] for line in directory.splitlines() if line.endswith("\tg"))
+        item = Detection(name="Продукт", product_id=key, amount=250)
+        return SimpleNamespace(output=PhotoResult(items=[item]))
 
 
 def serve(directory: Path) -> None:
@@ -39,6 +50,10 @@ def serve(directory: Path) -> None:
     async def fixtures(request: Request, call_next):
         nonlocal first
         path = request.url.path
+        if path == "/api/inventory/recognize":
+            if request.headers.get("content-type") != "image/jpeg":
+                return Response(status_code=415)
+            app.state.photo_agent = PhotoAgent()
         if path == "/api/me" and first:
             first = False
             return JSONResponse({"detail": "Сервер временно недоступен"}, status_code=503)

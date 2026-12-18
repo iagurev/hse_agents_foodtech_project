@@ -36,6 +36,8 @@
         <key>UIImageName</key>
         <string>Mark</string>
     </dict>
+    <key>NSCameraUsageDescription</key>
+    <string>Сфотографируйте продукты, чтобы распознать их и пополнить запасы.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Подключение к серверу «К столу» на вашем Mac в одной сети Wi-Fi.</string>
     <key>NSAppTransportSecurity</key>

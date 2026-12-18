@@ -1,7 +1,17 @@
 import { useState } from 'react';
-import { BookOpen, CalendarDays, Check, ChevronRight, Plus, ShoppingBag, X } from 'lucide-react';
+import {
+  BookOpen,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Plus,
+  ShoppingBag,
+  X,
+} from 'lucide-react';
 import { openDetail, money } from '../api';
-import type { Artifact, ObjectReference } from '../api';
+import type { Artifact, ObjectReference, StockRetry } from '../api';
 import { StockNote } from './StockNote';
 import { FoodImage } from './ui';
 import { positiveNumber, cookingTime, servingDescription } from '../preview';
@@ -90,6 +100,8 @@ export function ArtifactCard({ card, servings = 1 }: { card: Artifact; servings?
     </button>
   );
 }
+const previewSize = 2;
+
 export function RecipePicker({
   cards,
   storageKey,
@@ -99,7 +111,7 @@ export function RecipePicker({
   cards: Artifact[];
   storageKey: string;
   disabled: boolean;
-  send: (text: string, references?: ObjectReference[]) => Promise<void>;
+  send: (text: string, references?: ObjectReference[], stockRetry?: StockRetry) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<Record<string, string>>(() => {
     try {
@@ -108,16 +120,35 @@ export function RecipePicker({
       return {};
     }
   });
+  const expandedKey = `${storageKey}:expanded`;
+  const [expanded, setExpanded] = useState(() => sessionStorage.getItem(expandedKey) === 'true');
   const unique = [...new Map(cards.map((c) => [c.id, c])).values()];
+  const visible = expanded ? unique : unique.slice(0, previewSize);
   const chosen = unique.filter((c) => selected[c.id] !== undefined);
   const valid = chosen.every((c) => positiveNumber(selected[c.id]) !== null);
+  function suggestOthers() {
+    const coverage =
+      unique.find((card) => card.coverage?.inventory_mode === 'only')?.coverage ??
+      unique.find((card) => card.coverage)?.coverage;
+    const references = unique.map((c) => ({ kind: 'recipe' as const, id: c.id, title: c.title }));
+    if (!coverage) {
+      return send('Предложи другие блюда вместо этих, с учётом наших пожеланий.', references);
+    }
+    const mode = coverage.inventory_mode ?? 'prefer';
+    const source = mode === 'only' ? 'только из моих запасов, без докупки' : 'из моих запасов';
+    return send(
+      `Предложи другие блюда вместо этих ${source}. Сохрани прежние условия и число порций.`,
+      references,
+      { inventory_mode: mode, servings: coverage.servings },
+    );
+  }
   function update(next: Record<string, string>) {
     setSelected(next);
     localStorage.setItem(storageKey, JSON.stringify(next));
   }
   return (
     <div className="recipe-picker">
-      {unique.map((card) => (
+      {visible.map((card) => (
         <div className="recipe-option" key={card.id}>
           <ArtifactCard
             card={card}
@@ -166,6 +197,22 @@ export function RecipePicker({
           </div>
         </div>
       ))}
+      {unique.length > previewSize && (
+        <button
+          type="button"
+          className="text-button full"
+          aria-expanded={expanded}
+          onClick={(event) => {
+            const button = event.currentTarget;
+            setExpanded(!expanded);
+            sessionStorage.setItem(expandedKey, String(!expanded));
+            if (expanded) requestAnimationFrame(() => button.scrollIntoView({ block: 'nearest' }));
+          }}
+        >
+          {expanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          {expanded ? 'Свернуть список' : `Показать ещё ${unique.length - previewSize}`}
+        </button>
+      )}
       <div className="action-stack">
         <button
           className="primary full"
@@ -190,16 +237,7 @@ export function RecipePicker({
             Укажите положительное число порций.
           </p>
         )}
-        <button
-          className="text-button"
-          disabled={disabled}
-          onClick={() =>
-            void send(
-              'Предложи другие блюда вместо этих, с учётом наших пожеланий.',
-              unique.map((c) => ({ kind: 'recipe', id: c.id, title: c.title })),
-            )
-          }
-        >
+        <button className="text-button" disabled={disabled} onClick={() => void suggestOthers()}>
           Предложить другое
         </button>
       </div>

@@ -457,14 +457,16 @@ async def test_stock_groups_and_portions(retrieval, engine):
     assert encoder.calls - calls == int(engine == "rag")
     strict = await search("", limits(), StockSearch(balances, 1.5, True))
     assert {r["recipe_id"] for r in strict.data["recipes"]} == {"apple-cakes", "uncertain", "garnish"}
-    assert (await search("", limits(), StockSearch(balances, 1.5, False))).data == strict.data
+    preferred = await search("", limits(), StockSearch(balances, 1.5, False))
+    assert all(r["coverage"]["inventory_mode"] == "only" for r in strict.data["recipes"])
+    assert preferred.data["recipes"] == [
+        r | {"coverage": r["coverage"] | {"inventory_mode": "prefer"}} for r in strict.data["recipes"]
+    ]
     dinner = await search("", limits(meal_roles=["dinner"]), StockSearch(balances, 1.5, False))
     assert dinner.data["recipes"] == []
-    closest = await search("???????", limits(), StockSearch({"quark": 10}, 1, False))
-    assert closest.data["recipes"]
-    assert closest.data["recipes"][0]["coverage"]["percent"] == 10
-    assert closest.data["recipes"][0]["coverage"]["missing"]
-    strict_empty = await search("???????", limits(), StockSearch({"quark": 10}, 1, True))
+    below_threshold = await search("сырники", limits(), StockSearch({"quark": 79}, 1, False))
+    assert below_threshold.data["recipes"] == []
+    strict_empty = await search("сырники", limits(), StockSearch({"quark": 80}, 1, True))
     assert strict_empty.data["recipes"] == []
 
 

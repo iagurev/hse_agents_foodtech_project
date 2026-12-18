@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from functools import wraps
 from inspect import cleandoc
 from typing import ClassVar, Literal, Self, get_type_hints
@@ -317,8 +318,8 @@ class RecipeQuery(ToolInput):
         Пустой список означает, что по запросу в базе ничего не нашлось; достаточно кратко сообщить об этом.
         Причину отсутствия записей результат не устанавливает. Близкие варианты предлагай
         по возвращённым карточкам, обозначив существенное отличие от запроса.
-        Если рекомендуешь часть найденных блюд, открой выбранные recipe_id через get_recipes:
-        тогда в чате появятся карточки именно твоей подборки, а не всех поисковых кандидатов.
+        Пользователь видит все найденные карточки. Назови рекомендованные блюда в ответе.
+        Подробности выбранных рецептов получи через get_recipes.
     """
 
     query: str = Field(description="Блюдо, название или желаемые ингредиенты; ограничения передай в limits")
@@ -352,8 +353,12 @@ class RecipeSearchResult(ToolResult[RecipeSearchData]):
 
 async def search_recipes(ctx: RunContext[Context], args: RecipeQuery) -> RecipeSearchResult:
     search = ctx.deps.retriever.search if ctx.deps.retriever is not None else ctx.deps.catalog.search
-    stock = await args.stock(ctx.deps.store, ctx.deps.user_id)
-    return RecipeSearchResult.from_result(await search(args.query, args.limits, stock))
+    retry = ctx.deps.stock_retry
+    stock = replace(retry) if retry else await args.stock(ctx.deps.store, ctx.deps.user_id)
+    result = RecipeSearchResult.from_result(await search(args.query, args.limits, stock))
+    if retry and result.data:
+        ctx.deps.retry_recipe_ids.update(card.recipe_id for card in result.data.recipes)
+    return result
 
 
 # --- get_recipes ---
@@ -362,8 +367,7 @@ async def search_recipes(ctx: RunContext[Context], args: RecipeQuery) -> RecipeS
 class RecipeIds(ToolInput):
     description: ClassVar[str] = """
         Получает состав с количествами, инструкции и источники нескольких рецептов одним вызовом.
-        Открытые рецепты становятся итоговой подборкой карточек в текущем ответе. Передай все блюда,
-        которые рекомендуешь пользователю; поисковые кандидаты в этом случае отдельно не показываются.
+        Открытые рецепты дополняют список найденных блюд. Каждая карточка показывается один раз.
         Используй известные ID из карточек или плана. Неизвестные ID пропускаются; результат содержит только найденные рецепты.
     """
 
@@ -379,7 +383,10 @@ class RecipeDetailsResult(ToolResult[RecipeDetailsData]):
 
 
 async def get_recipes(ctx: RunContext[Context], args: RecipeIds) -> RecipeDetailsResult:
-    return RecipeDetailsResult.from_result(await ctx.deps.catalog.get(args.recipe_ids))
+    ids = args.recipe_ids
+    if ctx.deps.stock_retry:
+        ids = [rid for rid in ids if rid in ctx.deps.retry_recipe_ids]
+    return RecipeDetailsResult.from_result(await ctx.deps.catalog.get(ids))
 
 
 # Общие структуры корзины

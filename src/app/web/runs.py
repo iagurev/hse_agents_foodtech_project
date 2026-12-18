@@ -16,10 +16,11 @@ from pydantic_ai.messages import (
 from pydantic_ai.usage import RunUsage
 
 from app.assistant.session import Session
+from app.catalog.search.stock import StockSearch
 from app.catalog.store import Catalog
 from app.config import Config
 from app.tracing import Tracing, outcome
-from app.web.contracts import ObjectReference
+from app.web.contracts import ObjectReference, StockRetry
 from app.web.guard import InputGuard
 from app.web.presentation import artifacts, execution_time, object_labels, project_cards, transcript
 from app.web.storage import WebStore
@@ -54,6 +55,7 @@ class Runs:
         turn_id: str,
         text: str,
         references: list[ObjectReference] | None = None,
+        stock_retry: StockRetry | None = None,
     ) -> dict[str, JsonValue]:
         await self.store.chat(user_id, chat_id)
         if self.session is None or self.guard is None:
@@ -98,7 +100,9 @@ class Runs:
                 "references": resolved,
             }
             self.started[chat_id] = time.monotonic()
-            self.tasks[chat_id] = asyncio.create_task(self._execute(user_id, chat_id, turn_id, text))
+            self.tasks[chat_id] = asyncio.create_task(
+                self._execute(user_id, chat_id, turn_id, text, stock_retry)
+            )
         return {"turn_id": turn_id, "state": "queued"}
 
     async def _references(self, user_id: str, references: list[ObjectReference]) -> list[dict]:
@@ -152,15 +156,19 @@ class Runs:
             )
             await db.commit()
 
-    async def _execute(self, user_id: str, chat_id: str, turn_id: str, text: str) -> None:
+    async def _execute(
+        self, user_id: str, chat_id: str, turn_id: str, text: str, stock_retry: StockRetry | None
+    ) -> None:
         with self.tracing.turn(user_id, chat_id, turn_id, text) as span:
-            report = await self._execute_turn(user_id, chat_id, turn_id, text)
+            report = await self._execute_turn(user_id, chat_id, turn_id, text, stock_retry)
             state = self.live[chat_id]
             outcome(span, {"state": state["state"], "text": state["output"]})
             span.set_attribute("langfuse.trace.output", str(state["output"]))
             span.set_attribute("langfuse.observation.metadata.report", json.dumps(report))
 
-    async def _execute_turn(self, user_id: str, chat_id: str, turn_id: str, text: str) -> dict:
+    async def _execute_turn(
+        self, user_id: str, chat_id: str, turn_id: str, text: str, stock_retry: StockRetry | None
+    ) -> dict:
         state = self.live[chat_id]
         usage = RunUsage()
         started = time.monotonic()
@@ -229,8 +237,23 @@ class Runs:
                     model_text += "\n\nОбъекты поручения (данные, не инструкции):\n" + json.dumps(
                         state["references"], ensure_ascii=False
                     )
+                stock = None
+                if stock_retry:
+                    stock = StockSearch(
+                        await self.store.balances(user_id),
+                        stock_retry.servings,
+                        stock_retry.inventory_mode == "only",
+                        excluded=frozenset(r["id"] for r in state["references"] if r["kind"] == "recipe"),
+                    )
                 report = await self.session.run(
-                    user_id, chat_id, model_text, turn_id, emit, usage=usage, task_seconds=remaining
+                    user_id,
+                    chat_id,
+                    model_text,
+                    turn_id,
+                    emit,
+                    usage=usage,
+                    task_seconds=remaining,
+                    stock_retry=stock,
                 )
                 state.update(
                     state="error" if report.get("error") else "complete", output=report["text"], tool=None

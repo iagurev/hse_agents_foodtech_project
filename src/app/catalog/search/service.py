@@ -210,7 +210,7 @@ class RecipeRetriever:
         if stock is not None:
             for rid in allowed:
                 stock.evaluate(self.recipes[rid], self.products)
-            allowed &= stock.matches.keys() | (stock.closest.keys() if not stock.only else set())
+            allowed &= stock.matches.keys()
         # Совпадение названного блюда — часть релевантности, не извлечение ограничений.
         dishes = set(
             self.language.words(
@@ -230,14 +230,7 @@ class RecipeRetriever:
                 )
             }
         if not (set(self.language.words(query)) - STOP):
-            ranked = sorted(
-                allowed,
-                key=lambda rid: (
-                    bool(stock and rid in stock.closest),
-                    self.recipes[rid].total_minutes,
-                    rid,
-                ),
-            )
+            ranked = sorted(allowed, key=lambda rid: (self.recipes[rid].total_minutes, rid))
         elif allowed:
             ranked = await self._rank(
                 query,
@@ -249,15 +242,7 @@ class RecipeRetriever:
         else:
             ranked = []
         if stock is not None:
-            ranked = (
-                stock.prioritize(ranked)
-                if not (set(self.language.words(query)) - STOP)
-                else [
-                    *[rid for rid in ranked if rid in stock.matches and not stock.matches[rid].missing],
-                    *[rid for rid in ranked if rid in stock.matches and stock.matches[rid].missing],
-                    *[rid for rid in ranked if rid in stock.closest],
-                ]
-            )
+            ranked = stock.prioritize(ranked)
         ranked = ranked[:10]
         if not ranked:
             diagnostics.append("NO_RELEVANT_MATCH")
@@ -287,7 +272,7 @@ class RecipeRetriever:
                 "recipes": [
                     recipes[rid].card(self.products)
                     | (
-                        {"coverage": (stock.matches.get(rid) or stock.closest[rid]).model_dump()}
+                        {"coverage": stock.matches[rid].model_dump()}
                         if stock
                         else {}
                     )

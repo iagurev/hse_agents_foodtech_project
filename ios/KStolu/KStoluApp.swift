@@ -62,6 +62,8 @@ private struct MealWebView: UIViewRepresentable {
             return WKWebView()
         }
         let view = client.makeView(transport: WebTransport(root: root, server: server))
+        view.configuration.userContentController.addScriptMessageHandler(
+            PhotoPicker(), contentWorld: .page, name: "photos")
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.contentInsetAdjustmentBehavior = .never

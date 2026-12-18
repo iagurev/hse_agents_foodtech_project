@@ -17,7 +17,7 @@ import java.util.Map;
 
 final class LocalClient extends WebViewClient {
     private static final String POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-            + "font-src 'self' data:; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
+            + "font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'";
     private final Server server;
     private final AssetManager assets;
     private final MainActivity activity;
