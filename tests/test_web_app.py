@@ -1033,3 +1033,22 @@ async def test_inventory_weighted_and_unknown_packages(web):
     await web.client.put("/api/inventory/oats", json={"amount": 15})
     await web.client.put(url, json=dict(sku_id="weight", purchased=False))
     assert await web.store.balances(web.uid) == {}
+
+
+async def test_inventory_recipe_search(web, no_recipe_limits):
+    body = dict(query="", limits=no_recipe_limits.model_dump(), inventory_mode="prefer")
+    url = "/api/recipes/search"
+    assert (await web.client.post(url, json=body)).json()["data"]["recipes"] == []
+    await web.client.put("/api/inventory/oats", json={"amount": 40})
+    result = (await web.client.post(url, json=body)).json()
+    card = result["data"]["recipes"][0]
+    assert card["coverage"]["percent"] == 80
+    assert card["coverage"]["missing"][0]["amount"] == 10
+    assert (await web.client.post(url, json=body | {"inventory_mode": "only"})).json()["data"]["recipes"] == []
+    assert (await web.client.get("/api/inventory")).json()[0]["amount"] == 40
+    from app.web.presentation import project_cards
+
+    details = await web.catalog.get([card["recipe_id"]])
+    cards = artifacts(result, "search_recipes") + artifacts(details, "get_recipes")
+    projected = await project_cards(web.store, web.catalog, web.uid, cards)
+    assert projected[0]["coverage"] == card["coverage"]

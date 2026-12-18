@@ -11,6 +11,7 @@ from pydantic_ai.toolsets import FunctionToolset
 
 from app.assistant.context import Context
 from app.catalog.metro_search import ProductMatch, search_metro
+from app.catalog.search.stock import Coverage, StockSearch
 from app.integrations.vkusvill import IntegrationError
 from app.models import (
     CartLimits,
@@ -32,6 +33,7 @@ from app.models import (
     UnresolvedProduct,
 )
 from app.shopping.metro import metro_analogs
+from app.storage import Store
 from app.tracing import outcome
 
 # Общие основы контрактов. Description — метаданные, не аргумент инструмента.
@@ -260,6 +262,7 @@ class IngredientDetails(IngredientName):
 
 
 class RecipeCard(Record):
+    coverage: Coverage | None = None
     recipe_id: str = Field(description="ID рецепта для получения деталей и операций с меню")
     title: str = Field(description="Понятное название рецепта")
     ingredients: list[IngredientName] = Field(description="Полный состав по нормализованным продуктам")
@@ -296,6 +299,9 @@ class RecipeDetailsData(Record):
 
 class RecipeQuery(ToolInput):
     description: ClassVar[str] = """
+        Для подбора из запасов используй inventory_mode=prefer, только из запасов — only.
+        Без конкретного блюда или ингредиентов передай пустой query, приём пищи задай в limits.
+        coverage показывает процент покрытия и недостачу на servings порций.
         Ищет короткие карточки по одному конкретному блюду, названию или сочетанию продуктов
         в подготовленной базе приложения.
         В query укажи, что ищем; условия передай отдельно в limits. Например, для «омлета
@@ -321,6 +327,22 @@ class RecipeQuery(ToolInput):
         description="Явные условия поиска; все поля обязательны, null — без ограничения. Backend ничего не наследует"
     )
 
+    inventory_mode: Literal["off", "prefer", "only"] = Field(
+        default="off", description="off — обычный поиск, prefer — из запасов, only — строго без докупки"
+    )
+    servings: Number = Field(default=1, gt=0, description="Базовые порции для проверки запасов")
+
+    async def stock(self, store: Store, user_id: str) -> StockSearch | None:
+        """Получает остатки владельца для одного запроса.
+
+        :param store: Хранилище приложения
+        :param user_id: Владелец сессии
+        :return: Условия подбора или None для общего поиска
+        """
+        if self.inventory_mode == "off":
+            return None
+        return StockSearch(await store.balances(user_id), self.servings, self.inventory_mode == "only")
+
 
 class RecipeSearchResult(ToolResult[RecipeSearchData]):
     data: RecipeSearchData | None = Field(
@@ -330,7 +352,8 @@ class RecipeSearchResult(ToolResult[RecipeSearchData]):
 
 async def search_recipes(ctx: RunContext[Context], args: RecipeQuery) -> RecipeSearchResult:
     search = ctx.deps.retriever.search if ctx.deps.retriever is not None else ctx.deps.catalog.search
-    return RecipeSearchResult.from_result(await search(args.query, args.limits))
+    stock = await args.stock(ctx.deps.store, ctx.deps.user_id)
+    return RecipeSearchResult.from_result(await search(args.query, args.limits, stock))
 
 
 # --- get_recipes ---

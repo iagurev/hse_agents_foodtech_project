@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { StockNote } from '../components/StockNote';
+import { Fragment, useEffect, useState } from 'react';
 import {
   Refrigerator,
   ArrowRight,
@@ -27,10 +28,11 @@ export function Collections({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState(sessionStorage.getItem('recipe-search') || '');
+  const [fromStock, setFromStock] = useState(sessionStorage.getItem('recipe-stock') === 'true');
   const [found, setFound] = useState<RecipeSummary[]>([]);
   const [searching, setSearching] = useState(false);
   useEffect(() => {
-    if (kind !== 'recipes' || !search.trim()) {
+    if (kind !== 'recipes' || (!search.trim() && !fromStock)) {
       setSearching(false);
       setFound([]);
       return;
@@ -42,6 +44,7 @@ export function Collections({
     const timer = setTimeout(() => {
       api<Result<RecipeSearchData>>('/recipes/search', 'POST', {
         query: search,
+        inventory_mode: fromStock ? 'prefer' : 'off',
         limits: {
           exclude_products: null,
           forbidden_equipment: null,
@@ -64,7 +67,7 @@ export function Collections({
       alive = false;
       clearTimeout(timer);
     };
-  }, [search, kind]);
+  }, [search, kind, fromStock]);
   useEffect(() => {
     let alive = true;
     let previousActive = false;
@@ -107,7 +110,7 @@ export function Collections({
   }, [kind]);
   useRestoreScroll(!loading && !searching);
   const title = kind === 'plans' ? 'Ваши планы' : kind === 'recipes' ? 'Рецепты' : 'Покупки';
-  const filtered = search.trim() ? found : recipes;
+  const filtered: RecipeSummary[] = fromStock || search.trim() ? found : recipes;
   return (
     <div className="page-content collection-page">
       <div className="section-intro">
@@ -206,30 +209,59 @@ export function Collections({
                   />
                 </label>
               }
-              <h2>{search.trim() ? 'Результаты по всей базе' : 'Из ваших планов'}</h2>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={fromStock}
+                className="stock-switch"
+                onClick={() => {
+                  sessionStorage.setItem('recipe-stock', String(!fromStock));
+                  setFromStock(!fromStock);
+                  setError('');
+                }}
+              >
+                <Refrigerator size={18} /> Из запасов
+              </button>
+              {!fromStock && <h2>{search.trim() ? 'Результаты по всей базе' : 'Из ваших планов'}</h2>}
               {searching ? (
                 <Loading />
               ) : filtered.length ? (
                 <div className="recipe-list">
-                  {filtered.map((r) => (
-                    <button
-                      className="recipe-row"
-                      key={r.recipe_id}
-                      onClick={() => openDetail(`/recipe/${r.recipe_id}`)}
-                    >
-                      <FoodImage src={r.image_url} alt="" />
-                      <span>
-                        <strong>{r.title}</strong>
-                        <small>
-                          <Clock3 size={13} />
-                          {r.total_minutes} мин. · {difficulties[r.difficulty]}
-                        </small>
-                        <small>≈ {money(r.cost.mean_rub)}</small>
-                      </span>
-                      <ChevronRight size={18} />
-                    </button>
+                  {filtered.map((r, i) => (
+                    <Fragment key={r.recipe_id}>
+                      {fromStock &&
+                        (i === 0 ||
+                          !!filtered[i - 1].coverage?.missing.length !== !!r.coverage?.missing.length) && (
+                          <h2>{r.coverage?.missing.length ? 'Нужно докупить' : 'Можно приготовить'}</h2>
+                        )}
+                      <button className="recipe-row" onClick={() => openDetail(`/recipe/${r.recipe_id}`)}>
+                        <FoodImage src={r.image_url} alt="" />
+                        <span>
+                          <strong>{r.title}</strong>
+                          <small>
+                            <Clock3 size={13} />
+                            {r.total_minutes} мин. · {difficulties[r.difficulty]}
+                          </small>
+                          <small>≈ {money(r.cost.mean_rub)}</small>
+                          {r.coverage && <StockNote coverage={r.coverage} />}
+                        </span>
+                        <ChevronRight size={18} />
+                      </button>
+                    </Fragment>
                   ))}
                 </div>
+              ) : fromStock ? (
+                <Empty
+                  icon={<Refrigerator />}
+                  title="Нет подходящих рецептов"
+                  action={
+                    <button className="secondary" onClick={() => openDetail('/inventory')}>
+                      Проверить запасы
+                    </button>
+                  }
+                >
+                  Для подбора нужно хотя бы 80% ингредиентов на одну порцию.
+                </Empty>
               ) : (
                 <Empty
                   icon={<BookOpen />}

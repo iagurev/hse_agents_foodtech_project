@@ -278,10 +278,8 @@ def register_routes(app: FastAPI, config: Config, store: WebStore, catalog: Cata
 
     @app.post("/api/recipes/search")
     async def search_recipes(body: RecipeQuery, uid: str = Depends(user)) -> RecipeSearchResult:
-        if app.state.retriever:
-            result = await app.state.retriever.search(body.query, body.limits)
-        else:
-            result = await catalog.search(body.query, body.limits)
+        search = app.state.retriever.search if app.state.retriever else catalog.search
+        result = await search(body.query, body.limits, await body.stock(store, uid))
         response = RecipeSearchResult.from_result(result)
         for recipe in response.data.recipes:
             recipe.image_url = image_url(recipe.recipe_id, recipe.image_url)

@@ -37,3 +37,5 @@
 - [Спецификации](../specs/README.md) и [этапы реализации](../plans/README.md).
 
 18.12.2026 · Реализованы [запасы](../specs/active/inventory.md). Общий прогон `uv run python -m pytest -q` дал 309 успешных тестов и один сбой импорта METRO на Windows. После расширения покрытия прошли 6 целевых проверок запасов, `uv run ruff check`, 6 frontend-тестов, `pnpm --dir frontend build` и сценарий Chrome 360 px. Для Windows подключена tzdata, поисковый индекс закрывает SQLite до переименования.
+
+18.12.2026 · Подбор из запасов в чате и «Рецептах». Прошли uv run python -m pytest -q tests/test_retrieval.py tests/test_contracts_planning.py tests/test_web_app.py (108), uv run ruff check, node --test frontend/test/*.test.mjs (7), pnpm --dir frontend build и Chrome 360 px с подменой API. Медиана 20 поисков без текста по 693 рецептам с синтетическими остатками в памяти — 14,7 мс без чтения остатков и LLM. Живая модель и устройства не проверялись.

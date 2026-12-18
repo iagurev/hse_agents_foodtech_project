@@ -12,6 +12,7 @@ import aiosqlite
 from loguru import logger
 
 from app.catalog.search.features import RecipeFilter
+from app.catalog.search.stock import StockSearch
 from app.integrations.vkusvill import IntegrationError, parse_product
 from app.models import NormalizedProduct, Product, Recipe, RecipeSearchLimits, Result
 
@@ -287,25 +288,32 @@ class Catalog:
             recipes.append(data)
         return Result(data={"recipes": recipes})
 
-    async def search(self, query: str, limits: RecipeSearchLimits) -> Result:
+    async def search(
+        self, query: str, limits: RecipeSearchLimits, stock: StockSearch | None = None
+    ) -> Result:
         """Выполняет резервный FTS-поиск с общей фильтрацией до top-k.
 
         :param query: Конкретное блюдо или сочетание ингредиентов
         :param limits: Явные ограничения без подстановки профиля
+        :param stock: Снимок запасов для текущего поиска
         :return: Карточки без технических сведений поискового движка
         """
         words = re.findall(r"[\w]+", query.lower(), flags=re.UNICODE)
-        if not words:
+        if not words and stock is None:
             return Result(data={"recipes": []})
         expression = " OR ".join(f'"{w}"*' for w in words)
         async with self.connection() as db:
-            rows = await (
-                await db.execute(
-                    "SELECT r.payload FROM recipe_fts f JOIN recipes r ON r.recipe_id=f.recipe_id "
-                    "WHERE recipe_fts MATCH ? ORDER BY rank,r.recipe_id",
-                    (expression,),
-                )
-            ).fetchall()
+            rows = (
+                await (
+                    await db.execute(
+                        "SELECT r.payload FROM recipe_fts f JOIN recipes r ON r.recipe_id=f.recipe_id "
+                        "WHERE recipe_fts MATCH ? ORDER BY rank,r.recipe_id",
+                        (expression,),
+                    )
+                ).fetchall()
+                if words
+                else await (await db.execute("SELECT payload FROM recipes")).fetchall()
+            )
             aliases = dict(
                 await (await db.execute("SELECT alias,product_id FROM product_aliases")).fetchall()
             )
@@ -318,4 +326,19 @@ class Catalog:
             allowed, diagnostics = filters.apply(limits)
             recipes = [r for r in recipes if r.recipe_id in allowed]
             logger.bind(diagnostics=diagnostics, candidates=len(recipes)).info("Catalog search filtered")
+        if stock is not None:
+            if not words:
+                recipes.sort(key=lambda r: (r.total_minutes, r.recipe_id))
+            for recipe in recipes:
+                stock.evaluate(recipe, products)
+            index = {r.recipe_id: r for r in recipes}
+            ids = stock.prioritize([*stock.matches, *stock.closest])[:10]
+            return Result(
+                data={
+                    "recipes": [
+                        index[rid].card(products) | {"coverage": stock.matches[rid].model_dump()}
+                        for rid in ids
+                    ]
+                }
+            )
         return Result(data={"recipes": [r.card(products) for r in recipes[:10]]})

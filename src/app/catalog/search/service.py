@@ -11,6 +11,7 @@ from loguru import logger
 from app.catalog.search.encoder import Encoder, SentenceEncoder
 from app.catalog.search.features import STOP, Language, RecipeFilter
 from app.catalog.search.index import prepare_index
+from app.catalog.search.stock import StockSearch
 from app.catalog.store import Catalog
 from app.config import Config
 from app.models import Recipe, RecipeSearchLimits, Result
@@ -119,16 +120,23 @@ class RecipeRetriever:
                 "SELECT recipe_id FROM search WHERE search MATCH ? ORDER BY bm25(search,0,5,2,0.3),recipe_id",
                 (expression,),
             )
-            return [rid for (rid,) in rows if rid in allowed][:60]
+            return [rid for (rid,) in rows if rid in allowed]
 
     async def _rank(
-        self, query: str, allowed: set[str], diagnostics: list[str], deadline: float
+        self,
+        query: str,
+        allowed: set[str],
+        diagnostics: list[str],
+        deadline: float,
+        *,
+        stock: StockSearch | None = None,
     ) -> list[str]:
         """Объединяет лексический и векторный ранги, ограничивая CPU inference.
 
         :param query: Название блюда или ингредиентов без извлечения условий из текста
         :param allowed: Допустимые ID
         :param diagnostics: Диагностика деградации
+        :param stock: Группы покрытия для независимого подсчёта рангов
         :param deadline: Общий срок окончания поиска
         :return: Объединённый порядок кандидатов
         """
@@ -161,7 +169,7 @@ class RecipeRetriever:
                     self.ids[int(i)]
                     for i in np.argsort(-scores, kind="stable")
                     if self.ids[int(i)] in allowed and scores[int(i)] >= 0.45
-                ][:60]
+                ]
             except (TimeoutError, ValueError, RuntimeError, OSError) as exc:
                 logger.bind(error_type=type(exc).__name__, index_id=self.index_id).warning(
                     "Dense retrieval degraded"
@@ -171,7 +179,7 @@ class RecipeRetriever:
             diagnostics.append("RETRIEVAL_DEGRADED")
         scores = {}
         for branch in [lexical, semantic]:
-            for rank, rid in enumerate(branch, 1):
+            for rank, rid in enumerate(branch if stock else branch[:60], 1):
                 scores[rid] = scores.get(rid, 0) + 1 / (60 + rank)
         terms = set(words)
         for rid in scores:
@@ -181,11 +189,14 @@ class RecipeRetriever:
                 scores[rid] += 0.04
         return sorted(scores, key=lambda rid: (-scores[rid], rid))
 
-    async def select(self, query: str, limits: RecipeSearchLimits) -> SearchSelection:
+    async def select(
+        self, query: str, limits: RecipeSearchLimits, stock: StockSearch | None = None
+    ) -> SearchSelection:
         """Фильтрует по limits и ранжирует по неизменённому query до десяти ID.
 
         :param query: Блюдо или ингредиенты для поиска по словам и смыслу
         :param limits: Явные фильтры; профиль и память не подставляются
+        :param stock: Снимок запасов для текущего поиска
         :return: Существующие ID и внутренняя диагностика
         """
         started = time.monotonic()
@@ -196,6 +207,10 @@ class RecipeRetriever:
             logger.bind(index_id=self.index_id).warning("Recipe catalog changed; restart required")
             return SearchSelection([], ["RETRIEVAL_DEGRADED"])
         allowed, diagnostics = self.filters.apply(limits)
+        if stock is not None:
+            for rid in allowed:
+                stock.evaluate(self.recipes[rid], self.products)
+            allowed &= stock.matches.keys() | (stock.closest.keys() if not stock.only else set())
         # Совпадение названного блюда — часть релевантности, не извлечение ограничений.
         dishes = set(
             self.language.words(
@@ -215,13 +230,34 @@ class RecipeRetriever:
                 )
             }
         if not (set(self.language.words(query)) - STOP):
-            ranked = sorted(allowed, key=lambda rid: (self.recipes[rid].total_minutes, rid))
+            ranked = sorted(
+                allowed,
+                key=lambda rid: (
+                    bool(stock and rid in stock.closest),
+                    self.recipes[rid].total_minutes,
+                    rid,
+                ),
+            )
         elif allowed:
             ranked = await self._rank(
-                query, allowed, diagnostics, started + self.config.retrieval_timeout_seconds
+                query,
+                allowed,
+                diagnostics,
+                started + self.config.retrieval_timeout_seconds,
+                stock=stock,
             )
         else:
             ranked = []
+        if stock is not None:
+            ranked = (
+                stock.prioritize(ranked)
+                if not (set(self.language.words(query)) - STOP)
+                else [
+                    *[rid for rid in ranked if rid in stock.matches and not stock.matches[rid].missing],
+                    *[rid for rid in ranked if rid in stock.matches and stock.matches[rid].missing],
+                    *[rid for rid in ranked if rid in stock.closest],
+                ]
+            )
         ranked = ranked[:10]
         if not ranked:
             diagnostics.append("NO_RELEVANT_MATCH")
@@ -234,18 +270,30 @@ class RecipeRetriever:
         ).info("Recipe retrieval completed")
         return SearchSelection(ranked, diagnostics)
 
-    async def search(self, query: str, limits: RecipeSearchLimits) -> Result:
+    async def search(
+        self, query: str, limits: RecipeSearchLimits, stock: StockSearch | None = None
+    ) -> Result:
         """Возвращает карточки без внутренней диагностики в публичном контракте.
 
         :param query: Один поисковый запрос
         :param limits: Явные фильтры, применяемые до top-k
+        :param stock: Снимок запасов для текущего поиска
         :return: До десяти коротких карточек
         """
-        selected = await self.select(query, limits)
+        selected = await self.select(query, limits, stock)
         recipes = await self.catalog.recipes_by_ids(selected.recipe_ids)
         return Result(
             data={
-                "recipes": [recipes[rid].card(self.products) for rid in selected.recipe_ids if rid in recipes]
+                "recipes": [
+                    recipes[rid].card(self.products)
+                    | (
+                        {"coverage": (stock.matches.get(rid) or stock.closest[rid]).model_dump()}
+                        if stock
+                        else {}
+                    )
+                    for rid in selected.recipe_ids
+                    if rid in recipes
+                ]
             }
         )
 

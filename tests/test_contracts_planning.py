@@ -230,7 +230,7 @@ def test_fixed_search_schemas_and_plan_output():
     assert schema["required"] == ["query"]
     assert set(tools["get_product_analogs"].function_schema.json_schema["properties"]) == {"sku_id"}
     schema = tools["search_recipes"].function_schema.json_schema
-    assert set(schema["properties"]) == {"query", "limits"}
+    assert set(schema["properties"]) == {"query", "limits", "inventory_mode", "servings"}
     assert set(schema["required"]) == {"query", "limits"}
     fields = schema["$defs"]["RecipeSearchLimits"]
     assert set(fields["required"]) == set(fields["properties"])

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BookOpen, CalendarDays, Check, ChevronRight, Plus, ShoppingBag, X } from 'lucide-react';
 import { openDetail, money } from '../api';
 import type { Artifact, ObjectReference } from '../api';
+import { StockNote } from './StockNote';
 import { FoodImage } from './ui';
 import { positiveNumber, cookingTime, servingDescription } from '../preview';
 
@@ -118,7 +119,11 @@ export function RecipePicker({
     <div className="recipe-picker">
       {unique.map((card) => (
         <div className="recipe-option" key={card.id}>
-          <ArtifactCard card={card} servings={positiveNumber(selected[card.id] || '1') ?? 1} />
+          <ArtifactCard
+            card={card}
+            servings={positiveNumber(selected[card.id] || String(card.coverage?.servings ?? 1)) ?? 1}
+          />
+          {card.coverage && <StockNote coverage={card.coverage} />}
           <p className="recipe-portion">
             Одна порция: {servingDescription(card.base_serving || 'см. рецепт')}
           </p>
@@ -129,7 +134,7 @@ export function RecipePicker({
               aria-label={`Выбрать: ${card.title}`}
               onClick={() => {
                 const next = { ...selected };
-                if (next[card.id] === undefined) next[card.id] = '1';
+                if (next[card.id] === undefined) next[card.id] = String(card.coverage?.servings ?? 1);
                 else delete next[card.id];
                 update(next);
               }}

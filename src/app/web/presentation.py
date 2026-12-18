@@ -128,6 +128,8 @@ async def project_cards(
         merged[key] = {k: v for k, v in card.items() if k != "_opened"} | {
             k: v for k, v in meta.items() if k != "sequence"
         }
+        if previous.get("coverage") and not card.get("coverage"):
+            merged[key]["coverage"] = previous["coverage"]
         if previous.get("selectable"):
             merged[key]["selectable"] = True
     return list(merged.values())
@@ -167,6 +169,7 @@ def artifacts(content: object, tool_name: str | None = None) -> list[dict[str, J
                         "days": row.get("days"),
                         "status": row.get("status", content.get("status")),
                         "image_url": image_url(row[key], row.get("image_url")) if kind == "recipe" else None,
+                        **({"coverage": row["coverage"]} if row.get("coverage") else {}),
                         "base_serving": row.get("base_serving"),
                         "selectable": kind == "recipe" and tool_name in {"search_recipes", "get_recipes"},
                         "_opened": kind == "recipe" and tool_name == "get_recipes",

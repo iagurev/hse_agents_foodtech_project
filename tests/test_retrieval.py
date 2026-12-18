@@ -9,6 +9,7 @@ from pydantic_ai.usage import RunUsage
 from app.assistant.tools import RecipeSearchResult
 from app.catalog.search.features import equipment_features
 from app.catalog.search.service import RecipeRetriever
+from app.catalog.search.stock import StockSearch
 from app.config import Config
 from app.models import PersonContext, PlanLimits, RecipeSearchLimits
 from app.planning.service import Planner
@@ -131,7 +132,7 @@ async def test_query_is_not_parsed_or_rewritten(retrieval, monkeypatch):
     retriever, _ = retrieval
     seen = []
 
-    async def rank(query, allowed, diagnostics, deadline):
+    async def rank(query, allowed, diagnostics, deadline, *, stock=None):
         seen.append((query, allowed))
         return sorted(allowed)
 
@@ -440,3 +441,42 @@ async def test_named_dish_does_not_become_a_garnish(retrieval):
     assert not result.recipe_ids
     result = await retriever.select("сырники", limits())
     assert set(result.recipe_ids) == {"quark-cakes", "apple-cakes"}
+
+
+@pytest.mark.parametrize("engine", ["rag", "fts"])
+async def test_stock_groups_and_portions(retrieval, engine):
+    retriever, encoder = retrieval
+    search = retriever.search if engine == "rag" else retriever.catalog.search
+    balances = {"quark": 120, "apple": 150, "egg": 119}
+    calls = encoder.calls
+    result = await search("сырники", limits(meal_roles=["breakfast"]), StockSearch(balances, 1.5, False))
+    cards = result.data["recipes"]
+    assert [c["recipe_id"] for c in cards] == ["apple-cakes", "quark-cakes"]
+    assert cards[1]["coverage"]["percent"] == 80
+    assert cards[1]["coverage"]["missing"][0]["amount"] == 30
+    assert encoder.calls - calls == int(engine == "rag")
+    strict = await search("", limits(), StockSearch(balances, 1.5, True))
+    assert {r["recipe_id"] for r in strict.data["recipes"]} == {"apple-cakes", "uncertain", "garnish"}
+    assert (await search("", limits(), StockSearch(balances, 1.5, False))).data == strict.data
+    dinner = await search("", limits(meal_roles=["dinner"]), StockSearch(balances, 1.5, False))
+    assert dinner.data["recipes"] == []
+    closest = await search("???????", limits(), StockSearch({"quark": 10}, 1, False))
+    assert closest.data["recipes"]
+    assert closest.data["recipes"][0]["coverage"]["percent"] == 10
+    assert closest.data["recipes"][0]["coverage"]["missing"]
+    strict_empty = await search("???????", limits(), StockSearch({"quark": 10}, 1, True))
+    assert strict_empty.data["recipes"] == []
+
+
+def test_stock_aggregates_duplicates_before_averaging(recipe, product):
+    from app.models import Ingredient
+
+    milk = product.model_copy(update={"product_id": "milk", "name": "Молоко", "unit": "ml"})
+    recipe.ingredients.extend([Ingredient(product_id="oats", amount=50), Ingredient(product_id="milk", amount=200)])
+    stock = StockSearch({"oats": 60, "milk": 500}, 1, False)
+    stock.evaluate(recipe, {"oats": product, "milk": milk})
+    coverage = stock.matches[recipe.recipe_id]
+    assert coverage.percent == 80
+    assert [item.model_dump() for item in coverage.missing] == [
+        {"name": "Овсянка", "amount": 40, "unit": "g"}
+    ]

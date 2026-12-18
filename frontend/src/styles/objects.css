@@ -621,3 +621,38 @@ input[aria-invalid='true'] {
   font-size: 14px;
   margin: 12px 0 0;
 }
+
+.stock-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 20px;
+  min-height: 44px;
+  font-weight: 700;
+}
+.stock-switch::after {
+  content: '';
+  margin-left: auto;
+  width: 42px;
+  height: 24px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 12px center, white 8px, transparent 9px) #797f79;
+}
+.stock-switch[aria-checked='true']::after {
+  background: radial-gradient(circle at 30px center, white 8px, transparent 9px) var(--green);
+}
+.stock-note, .stock-note > span {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--green);
+  overflow-wrap: anywhere;
+}
+.stock-note > span {
+  color: #854616;
+}
+.recipe-list button + h2 {
+  margin-top: 20px;
+}

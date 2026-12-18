@@ -97,10 +97,15 @@ export interface Recipe {
   nutrition: { kcal: number; protein_g: number; fat_g: number; carbs_g: number };
   cost: { mean_rub: number; min_rub: number; max_rub: number };
 }
+export interface RecipeCoverage {
+  percent: number;
+  servings: number;
+  missing: { name: string; amount: number; unit: 'g' | 'ml' | 'pcs' }[];
+}
 export type RecipeSummary = Pick<
   Recipe,
   'recipe_id' | 'title' | 'image_url' | 'total_minutes' | 'difficulty' | 'cost'
->;
+> & { coverage?: RecipeCoverage | null };
 export interface RecipeComparison {
   stores: {
     store: 'vkusvill' | 'metro';
@@ -201,6 +206,7 @@ export interface Result<T> {
   error?: { message: string } | null;
 }
 export interface Artifact {
+  coverage?: RecipeCoverage | null;
   kind: 'plan' | 'cart' | 'recipe';
   id: string;
   title?: string;
