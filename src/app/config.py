@@ -42,7 +42,9 @@ class Config(BaseSettings):
     compaction_timeout_seconds: float = Field(default=180, gt=0)
     compaction_request_limit: int = Field(default=2, ge=1, le=2)
     guard_model: str = "google/gemini-2.5-flash-lite"
+    inventory_vision_provider: Literal["gemini", "jev"] = "gemini"
     inventory_vision_model: str = "google/gemini-2.5-flash-lite"
+    jev_model: str = Field(default="typesafe/jev-1.16", min_length=1)
     guard_fallback_model: str | None = "openai/gpt-6-luna"
     guard_timeout_seconds: float = Field(default=60, gt=0)
     integration_timeout_seconds: float = Field(default=60, gt=0)

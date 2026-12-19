@@ -4,6 +4,8 @@
 
 ## Приложение
 
+19.12.2026 · [Распознавание запасов](../technical/data.md#сравнение-распознавания) через OpenRouter Jev работает в два прохода. При пороге 0,85 на пустом изображении второй запрос пропущен, на fruits.jpg из OpenCV прошли 5 из 948 продуктов, получено две оценки количества. Пороги требуют проверки на размеченной выборке. Прошли 69 тестов `uv run python -m pytest -q tests/test_jev.py tests/test_web_app.py tests/test_provider.py`, Ruff и `docker compose up -d --build --wait --wait-timeout 200 app`. В контейнере выбран Jev, health 200. По умолчанию в коде Gemini.
+
 18.12.2026 · [Guard](../technical/operations.md) использует одну резервную проверку и при ошибке соединения SDK. Обе попытки расходуют лимит. Прошли uv run python -m pytest -q tests/test_guard.py tests/test_web_app.py tests/test_tracing.py tests/test_provider.py (78), uv run ruff check и Docker-проверка с имитацией ReadTimeout. Из-за таймаутов TLS реестров исправление установлено поверх локального образа, /api/health вернул ok. Живой OpenRouter не проверялся.
 
 18.12.2026 · «Предложить другое» сохраняет [условия подбора из запасов](../specs/active/inventory.md). В Chrome 360 px с подменой API проверены три режима кнопки из истории. Вызов модели с отключёнными запасами проверен через FunctionModel. Прошли 122 проверки pytest по test_storage_session, test_contracts_planning, test_web_app и test_retrieval с повторным прогоном последнего после уточнения проверки режима, uv run ruff check, pnpm --dir frontend build и 9 тестов Node.

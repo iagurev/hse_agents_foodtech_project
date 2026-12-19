@@ -21,7 +21,8 @@ from app.llm.tokens import load_counter
 from app.shopping.service import Shopper
 from app.tracing import Tracing
 from app.web.guard import InputGuard
-from app.web.inventory_photo import photo_agent
+from app.web.inventory_photo import PhotoReader, photo_agent
+from app.web.jev import JevReader
 from app.web.objects import ObjectEditor
 from app.web.runs import Runs
 from app.web.storage import WebStore
@@ -72,7 +73,7 @@ async def lifespan(
                         counter,
                         retriever,
                     )
-            app.state.photo_agent = None
+            model_client = None
             if config.openrouter_api_key and config.openrouter_api_key.get_secret_value():
                 model_client = AsyncOpenAI(
                     api_key=config.openrouter_api_key.get_secret_value(),
@@ -81,13 +82,9 @@ async def lifespan(
                     max_retries=0,
                     timeout=config.model_timeout_seconds,
                 )
-                app.state.photo_agent = photo_agent(
-                    OpenRouterModel(
-                        config.inventory_vision_model, provider=OpenRouterProvider(openai_client=model_client)
-                    )
-                )
                 if active_guard is None:
                     active_guard = create_guard(config, client, model_client, tracing)
+            app.state.photo_agent = create_photo_reader(config, client, model_client)
             app.state.runs = Runs(config, store, active_session, active_guard, catalog, tracing)
             app.state.media_client = media_client
             shopper = (
@@ -112,6 +109,27 @@ async def lifespan(
             if session is None and retriever:
                 retriever.close()
             await asyncio.to_thread(tracing.close)
+
+
+def create_photo_reader(
+    config: Config, client: httpx.AsyncClient, model_client: AsyncOpenAI | None
+) -> PhotoReader | None:
+    if config.inventory_vision_provider == "jev":
+        if not config.openrouter_api_key:
+            return None
+        return JevReader(
+            client, config.openrouter_api_key, config.jev_model,
+            config.model_timeout_seconds, config.openrouter_base_url,
+        )
+    if model_client is None:
+        return None
+    return photo_agent(
+        OpenRouterModel(
+            config.inventory_vision_model,
+            provider=OpenRouterProvider(openai_client=model_client),
+            settings={"openrouter_usage": {"include": True}},
+        )
+    )
 
 
 def create_guard(

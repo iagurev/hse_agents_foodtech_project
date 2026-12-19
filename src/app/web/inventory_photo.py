@@ -1,5 +1,7 @@
 import asyncio
+from dataclasses import dataclass
 from io import BytesIO
+from typing import Protocol
 
 from fastapi import HTTPException, Request
 from loguru import logger
@@ -8,7 +10,7 @@ from pydantic_ai import Agent, BinaryContent, NativeOutput
 from pydantic_ai.models import Model
 
 from app.catalog.store import Catalog
-from app.models import Number, Record
+from app.models import NormalizedProduct, Number, Record
 from app.web.inventory import summary
 
 
@@ -22,8 +24,35 @@ class PhotoResult(Record):
     items: list[Detection]
 
 
-def photo_agent(model: Model) -> Agent[None, PhotoResult]:
-    return Agent(
+@dataclass(frozen=True)
+class Reading:
+    output: PhotoResult
+    input_tokens: int
+    cost_usd: float | None
+
+
+class PhotoReader(Protocol):
+    active_only: bool
+    image_bounds: tuple[int, int]
+
+    async def read(self, photo: bytes, numbered: dict[str, NormalizedProduct]) -> Reading: ...
+
+
+@dataclass
+class GeminiReader:
+    agent: Agent[None, PhotoResult]
+    active_only = False
+    image_bounds = (1, 1600)
+
+    async def read(self, photo: bytes, numbered: dict[str, NormalizedProduct]) -> Reading:
+        directory = "\n".join(f"{key}\t{p.name}\t{p.unit}" for key, p in numbered.items())
+        result = await self.agent.run([directory, BinaryContent(data=photo, media_type="image/jpeg")])
+        cost = (result.response.provider_details or {}).get("cost")
+        return Reading(result.output, result.usage().input_tokens, cost)
+
+
+def photo_agent(model: Model) -> GeminiReader:
+    agent = Agent(
         model,
         output_type=NativeOutput(PhotoResult, strict=True),
         instrument=False,
@@ -39,16 +68,26 @@ def photo_agent(model: Model) -> Agent[None, PhotoResult]:
             "Если количество неизвестно, оставь только amount=null. Если еды нет, верни пустой список."
         ),
     )
+    return GeminiReader(agent)
 
 
-def clean_photo(content: bytearray) -> bytes:
-    """Проверяет снимок и удаляет метаданные перед отправкой модели."""
+def clean_photo(content: bytearray, bounds: tuple[int, int] = (1, 1600)) -> bytes:
+    """Проверяет снимок и удаляет метаданные перед отправкой модели.
+
+    :param content: Исходный файл
+    :param bounds: Минимальная и максимальная длина стороны в пикселях
+    :return: JPEG без обрезки снимка
+    """
+    minimum, maximum = bounds
     try:
         with Image.open(BytesIO(content), formats=["JPEG", "PNG", "WEBP"]) as image:
             if image.width * image.height > 20_000_000:
                 raise HTTPException(413, "Слишком большое разрешение фото")
-            image.thumbnail((1600, 1600))
+            image.thumbnail((maximum, maximum))
             pixels = ImageOps.exif_transpose(image).convert("RGB")
+            if min(pixels.size) < minimum:
+                size = (max(minimum, pixels.width), max(minimum, pixels.height))
+                pixels = ImageOps.pad(pixels, size, color="white")
             pixels.info.clear()
             output = BytesIO()
             pixels.save(output, "JPEG", quality=90)
@@ -70,16 +109,20 @@ async def recognize(request: Request, catalog: Catalog, limit: int, timeout: flo
         if len(content) + len(chunk) > limit:
             raise HTTPException(413, "Фото слишком большое. Выберите меньший файл.")
         content.extend(chunk)
-    photo = await asyncio.to_thread(clean_photo, content)
-    products = await catalog.products()
-    numbered = {str(i): p for i, p in enumerate(products.values(), start=1)}
-    directory = "\n".join(f"{key}\t{p.name}\t{p.unit}" for key, p in numbered.items())
+    photo = await asyncio.to_thread(clean_photo, content, agent.image_bounds)
     try:
         async with asyncio.timeout(timeout):
-            result = await agent.run([directory, BinaryContent(data=photo, media_type="image/jpeg")])
+            rows, _ = await read_photo(agent, photo, catalog)
+            return rows
     except Exception as exc:
         logger.bind(error_type=type(exc).__name__).warning("Inventory recognition failed")
         raise HTTPException(502, "Не удалось распознать фото. Попробуйте ещё раз.") from exc
+
+
+async def read_photo(agent: PhotoReader, photo: bytes, catalog: Catalog) -> tuple[list[dict], Reading]:
+    products = await catalog.products(active_only=agent.active_only)
+    numbered = {str(i): p for i, p in enumerate(products.values(), start=1)}
+    result = await agent.read(photo, numbered)
     matches: dict[str, set[str]] = {}
     if any(item.product_id not in numbered for item in result.output.items):
         for product in products.values():
@@ -97,4 +140,4 @@ async def recognize(request: Request, catalog: Catalog, limit: int, timeout: flo
                 product = products[next(iter(candidates))]
         amount = item.amount if product and item.amount and item.amount >= 1e-9 else None
         rows.append(dict(name=item.name, product=summary(product) if product else None, amount=amount))
-    return rows
+    return rows, result

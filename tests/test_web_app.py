@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 from io import BytesIO
 from types import SimpleNamespace
@@ -28,6 +29,7 @@ from app.shopping.service import Shopper
 from app.web.contracts import Profile
 from app.web.guard import GuardDecision
 from app.web.inventory_photo import photo_agent
+from app.web.lifespan import create_photo_reader
 from app.web.presentation import artifacts, project_messages
 from app.web.server import create_app
 from app.web.storage import WebStore
@@ -889,6 +891,38 @@ async def test_sse_delivers_terminal_snapshot_when_turn_finishes_during_card_pro
         release.set()
         await runs.tasks[cid]
         await stream.aclose()
+
+
+async def test_inventory_recognize_jev(web: SimpleNamespace) -> None:
+    calls = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        body = json.loads(request.content)
+        url = body["state"][1]["image_url"]["url"]
+        with Image.open(BytesIO(base64.b64decode(url.split(",")[1]))) as decoded:
+            assert decoded.format == "JPEG" and decoded.size == (1568, 784)
+        if body["questions"]["1"]["type"] == "noul":
+            return httpx.Response(200, json=dict(answers={"1": dict(type="noul", noul=0.99)}, usage=dict(input_tokens=100)))
+        if len(calls) > 2:
+            return httpx.Response(503)
+        choice = dict(type="choice", choice="100", confidence=0.6, probabilities={"100": 0.6, "absent": 0.4})
+        return httpx.Response(200, json=dict(answers={"1": choice}, usage=dict(input_tokens=123)))
+
+    config = Config(_env_file=None, inventory_vision_provider="jev", openrouter_api_key="mock")
+    photo = BytesIO()
+    Image.new("RGB", (2000, 1000)).save(photo, "PNG")
+    path = "/api/inventory/recognize"
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        web.app.state.photo_agent = create_photo_reader(config, client, None)
+        response = await web.client.post(path, content=photo.getvalue())
+        assert response.json() == [
+            dict(name="Овсянка", product=dict(product_id="oats", name="Овсянка", unit="g"), amount=None)
+        ]
+        assert len(calls) == 2
+        assert (await web.client.post(path, content=photo.getvalue())).status_code == 502
+        assert len(calls) == 4
+        assert (await web.client.get("/api/inventory")).json() == []
 
 
 async def test_inventory_recognize(web):

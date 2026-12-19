@@ -85,17 +85,17 @@ class Catalog:
             raise ValueError("Контрольная сумма исходного документа не совпадает")
         return content
 
-    async def products(self) -> dict[str, NormalizedProduct]:
+    async def products(self, *, active_only: bool = False) -> dict[str, NormalizedProduct]:
         """Читает существующие нормализованные продукты.
 
+        :param active_only: Ограничить выборку действующими позициями справочника
         :return: Справочник по product_id; диалог его не пополняет
         """
+        query = "SELECT product_id,payload FROM products"
+        if active_only:
+            query += " JOIN product_directory USING(product_id)"
         async with self.connection() as db:
-            rows = await (
-                await db.execute(
-                    "SELECT product_id,payload FROM products WHERE payload IS NOT NULL ORDER BY product_id"
-                )
-            ).fetchall()
+            rows = await db.execute_fetchall(query + " WHERE payload IS NOT NULL ORDER BY product_id")
         return {r["product_id"]: NormalizedProduct.model_validate_json(r["payload"]) for r in rows}
 
     async def product_sources(self, product_id: str) -> dict | None:
