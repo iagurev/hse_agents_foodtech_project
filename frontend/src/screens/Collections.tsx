@@ -220,7 +220,7 @@ export function Collections({
                   setError('');
                 }}
               >
-                <Refrigerator size={18} /> Из запасов
+                <Refrigerator size={18} /> Из моих продуктов
               </button>
               {!fromStock && <h2>{search.trim() ? 'Результаты по всей базе' : 'Из ваших планов'}</h2>}
               {searching ? (

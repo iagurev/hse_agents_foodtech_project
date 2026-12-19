@@ -1,5 +1,7 @@
 # Условия эксплуатации
 
+- 19.12.2026 · В полном прогоне test_all_public_fields_are_described_and_typed_without_wrapping_args не находит описание inventory_mode в схеме search_recipes с вариантами prefer и only.
+
 Октябрь 2026
 
 - Runtime рассчитан на один процесс над пользовательской SQLite. После перезапуска незавершённые ходы отмечаются прерванными без автоматического повтора.

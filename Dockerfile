@@ -14,12 +14,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && useradd --uid 10001 --create-home app \
     && mkdir /runtime && chown app:app /runtime
 WORKDIR /app
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PATH="/app/.venv/bin:$PATH"
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy PATH="/app/.venv/bin:$PATH" \
+    TIKTOKEN_CACHE_DIR=/opt/tiktoken
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
+RUN uv run --no-sync python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"
 COPY src/ src/
 RUN uv sync --frozen --no-dev
 USER app
+RUN --network=none uv run --no-sync python -c "import tiktoken; assert tiktoken.get_encoding('o200k_base').encode('Проверка токенизатора')"
 
 FROM backend AS metro-mcp
 EXPOSE 8082
