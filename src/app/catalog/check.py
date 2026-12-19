@@ -8,6 +8,7 @@ from collections import Counter
 from pydantic import ValidationError
 
 from app.catalog.store import Catalog
+from app.catalog.store_check import check_stores
 from app.config import get_config
 from app.models import Recipe
 
@@ -149,6 +150,7 @@ async def check_catalog(catalog: Catalog, documents: bool = True) -> dict:
         if audited != {rid for rid in published if rid.startswith("recipe_adapt_vv_")}:
             raise ValueError("Не для всех адаптаций сохранена проверка")
         checked_documents = 0
+        store_catalog = await check_stores(db, set(products))
         if documents:
             async with db.execute("SELECT content,encoding,sha256 FROM documents") as cursor:
                 async for row in cursor:
@@ -163,6 +165,7 @@ async def check_catalog(catalog: Catalog, documents: bool = True) -> dict:
         "product_observations_checked": observations_checked,
         "ingredient_rows_checked": ingredient_rows,
         "source_counts": counts,
+        "store_catalog": store_catalog,
         "source_statuses": statuses,
         "source_documents_checked": checked_documents,
         "new_meal_roles": dict(

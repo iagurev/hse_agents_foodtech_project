@@ -38,7 +38,10 @@ async def purchase_amount(catalog: Catalog, sku: str, items: list[dict]) -> tupl
     """Определяет объём всех строк одной галочки в единице справочника."""
     ids = {row.get("product_id") for row in items}
     if ids == {None}:
-        if sku.startswith("metro:"):
+        prepared = await catalog.store_product_ids(sku)
+        if prepared is not None:
+            ids = prepared
+        elif sku.startswith("metro:"):
             ids = {pid for pid, cards in mapped_metro().items() if any(c.sku_id == sku for c in cards)}
         else:
             async with catalog.connection() as db:

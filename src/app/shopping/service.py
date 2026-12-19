@@ -8,7 +8,7 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_ai.exceptions import UnexpectedModelBehavior
 from pydantic_ai.usage import RunUsage
 
-from app.catalog.metro_search import ProductMatch
+from app.catalog.metro_search import ProductMatch, search_metro
 from app.catalog.store import Catalog
 from app.integrations.metro_client import MetroMcp
 from app.integrations.metro_mcp import public_base, share_url
@@ -119,6 +119,16 @@ class Shopper:
         :return: Карточки с известной фасовкой или ценой для общего подбора
         """
         query = f"{product.name} {request}".strip()
+        prepared = await self.catalog.store_cards(product.product_id, "metro")
+        if prepared is not None:
+            selected = {row.sku_id for row in search_metro(query, 10000)} if request else None
+            return [
+                row.priced_product()
+                for row in prepared
+                if row.price_rub is not None
+                and row.availability not in {"OutOfStock", "SoldOut", "Discontinued"}
+                and (selected is None or row.sku_id in selected)
+            ]
         remote = None
         if self.metro_mcp and len(query) <= 160:
             async with self.semaphore:

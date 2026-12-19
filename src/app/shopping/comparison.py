@@ -136,6 +136,10 @@ async def compare_recipe(catalog: Catalog, recipe_id: str, servings: float) -> R
     metro: dict[str, list[Product]] = defaultdict(list)
     for offer in snapshot.offers:
         metro[offer.product_id].append(offer.as_product(snapshot.observed_at))
+    for item in ingredients:
+        prepared = await catalog.store_cards(item.product_id, "metro")
+        if prepared is not None:
+            metro[item.product_id] = [row.priced_product() for row in prepared if row.price_rub is not None]
     return RecipeComparison(
         recipe_id=recipe_id,
         title=recipe.title,

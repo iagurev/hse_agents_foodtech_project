@@ -46,6 +46,13 @@ class MetroSearchItem(Record):
     package_unit: Literal["g", "ml", "pcs"] | None
     source_url: str = Field(pattern=CARD_URL)
     observed_at: str
+    category: Literal["food", "nonfood", "pet", "alcohol", "unknown"] = "food"
+    product_id: str | None = None
+    label_status: str | None = None
+    search_terms: list[str] = Field(default_factory=list)
+    package_basis: str | None = None
+    sale_unit: Literal["kg", "l"] | None = None
+    composition: str | None = None
 
     def as_match(self) -> ProductMatch:
         """Передаёт карточку агенту, сохраняя неизвестную цену и источник.
@@ -58,13 +65,16 @@ class MetroSearchItem(Record):
             price_rub=self.price_kopecks / 100 if self.price_kopecks is not None else None,
             package_amount=self.package_amount,
             package_unit=self.package_unit,
-            package_basis="Название карточки METRO" if self.package_amount is not None else None,
+            package_basis=self.package_basis
+            or ("Название карточки METRO" if self.package_amount is not None else None),
             source_url=self.source_url,
             price_source="Снимок каталога METRO",
             price_observed_at=self.observed_at if self.price_kopecks is not None else None,
             store="metro",
             brand=self.brand,
             availability=self.availability,
+            sale_unit=self.sale_unit,
+            composition=self.composition,
         )
 
 
@@ -80,7 +90,10 @@ class MetroSearch:
         self.index = []
         for item in items:
             title = self.tokens(item.title)
-            self.index.append((item, " ".join(title), frozenset([*title, *self.tokens(item.brand or "")])))
+            aliases = self.tokens(" ".join(item.search_terms))
+            self.index.append(
+                (item, " ".join(title), frozenset([*title, *aliases, *self.tokens(item.brand or "")]))
+            )
 
     def tokens(self, value: str) -> list[str]:
         """Нормализует слова и сохраняет числовые свойства товара.
@@ -111,7 +124,7 @@ class MetroSearch:
         matches = [
             (item, f" {title} ".find(phrase), len(title))
             for item, title, words in self.index
-            if terms <= words
+            if item.category == "food" and terms <= words
         ]
         matches.sort(
             key=lambda row: (

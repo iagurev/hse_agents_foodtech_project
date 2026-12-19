@@ -6,6 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from app.catalog.metro_search import ITEMS, SNAPSHOT
+from app.catalog.outputs import protect_prepared_output
 from scripts.import_metro_assortment import DEFAULT_DB, TARGET_PRODUCTS
 
 OUTPUT = Path(__file__).resolve().parents[1] / "src/app/catalog" / SNAPSHOT
@@ -17,6 +18,10 @@ def main() -> None:
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args()
+    try:
+        protect_prepared_output(Path(__file__).resolve().parents[1], args.output)
+    except ValueError as exc:
+        parser.error(str(exc))
     with closing(sqlite3.connect(f"{args.db.resolve().as_uri()}?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
         rows = [dict(row) for row in db.execute("SELECT * FROM assortment WHERE sku IS NOT NULL")]

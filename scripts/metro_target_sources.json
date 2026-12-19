@@ -1,0 +1,207 @@
+[
+  {
+    "product_id": "product_vvcat_fa39984be7dee4d0ff",
+    "url": "https://online.metro-cc.ru/products/1l-sok-limona-aro",
+    "reason": "Найден первичный источник с заявленным составом: лимонный сок из концентрата 99,9%. Проверить свежую карточку, цену, состав и фасовку парсером."
+  },
+  {
+    "product_id": "product_vvcat_72ee998d092e863e9d",
+    "url": "https://online.metro-cc.ru/products/bulyon-miratorg-kurinyy-zamorozhennyy-500g",
+    "reason": "Публичная карточка именно замороженного куриного бульона, не сухой смеси. Перед принятием связи парсер проверяет фактические данные."
+  },
+  {
+    "product_id": "product_vvcat_2118e37c2c9cf01e68",
+    "url": "https://online.metro-cc.ru/products/650g-ogurtsy-marinovanny-ff"
+  },
+  {
+    "product_id": "product_vvcat_92288d1379f4a85cc4",
+    "url": "https://online.metro-cc.ru/products/lopatka-svinaya-obraztsovo-ohlazhdennaya-1kg"
+  },
+  {
+    "product_id": "product_vvcat_9efc2425ddd1abcbe3",
+    "url": "https://online.metro-cc.ru/products/330ml-sirop-topinambura-fine-life",
+    "reason": "Найден первичный URL подходящего кандидата; связь и расчёт требуют проверки актуальной карточки."
+  },
+  {
+    "product_id": "product_vvcat_9efc2425ddd1abcbe3",
+    "url": "https://online.metro-cc.ru/products/iz-topinambura-330-g",
+    "reason": "Найден первичный URL подходящего кандидата; связь и расчёт требуют проверки актуальной карточки."
+  },
+  {
+    "product_id": "product_vvcat_c5b2da7e6861177571",
+    "url": "https://online.metro-cc.ru/products/tykva-narezannaya-4-sezona-400g-60767",
+    "reason": "Найден первичный URL подходящего кандидата; связь и расчёт требуют проверки актуальной карточки."
+  },
+  {
+    "product_id": "product_vvcat_2ac90e61206b05c8b2",
+    "url": "https://online.metro-cc.ru/products/1kg-pyure-fruktovoe-agrobar-klubnika-zam",
+    "reason": "Найден первичный URL подходящего кандидата; связь и расчёт требуют проверки актуальной карточки."
+  },
+  {
+    "product_id": "product_vvcat_2ac90e61206b05c8b2",
+    "url": "https://online.metro-cc.ru/products/pyure-klubnika-ravifruit-1kg",
+    "reason": "Найден первичный URL подходящего кандидата; связь и расчёт требуют проверки актуальной карточки."
+  },
+  {
+    "product_id": "product_vvcat_69cb31b205ea8c0adf",
+    "url": "https://online.metro-cc.ru/products/125g-keyl-kudryavyy",
+    "reason": "Найден первичный URL подходящего кандидата; связь и расчёт требуют проверки актуальной карточки."
+  },
+  {
+    "product_id": "product_vvcat_ff2a6738cddf0a4cda",
+    "url": "https://online.metro-cc.ru/products/14g-timyan-chabrec-kotanyi-izmelchenyj-pak",
+    "reason": "Найден первичный URL подходящего кандидата; связь и расчёт требуют проверки актуальной карточки."
+  },
+  {
+    "product_id": "product_vvcat_98014ecfc75c90d690",
+    "url": "https://online.metro-cc.ru/products/salat-dobrosot-morkov-po-koreyski-300g",
+    "reason": "Найден первичный URL подходящего кандидата; связь и расчёт требуют проверки актуальной карточки."
+  },
+  {
+    "product_id": "product_audit_40fc9ea865aed95eef",
+    "url": "https://online.metro-cc.ru/products/tartaletki-dlya-ikry-prestizh-135g",
+    "reason": "Найден первичный URL подходящего кандидата; связь и расчёт требуют проверки актуальной карточки."
+  },
+  {
+    "product_id": "product_vvcat_79949af59c77e0ddd5",
+    "url": "https://online.metro-cc.ru/products/kolbasa-bahrushin-doktorskaya-v-belkozine-400g"
+  },
+  {
+    "product_id": "product_vvcat_bcda6d23d7572820ce",
+    "url": "https://online.metro-cc.ru/products/smes-orehovaya-metro-chef-150g"
+  },
+  {
+    "product_id": "product_vvcat_d7a9179af2699c4665",
+    "url": "https://online.metro-cc.ru/products/fasol-aro-krasnaya-800-g"
+  },
+  {
+    "product_id": "product_vvcat_0d0f303390f333fda7",
+    "url": "https://online.metro-cc.ru/products/sirop-karamelnyy-farmand-500g",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_0d0f303390f333fda7",
+    "url": "https://online.metro-cc.ru/products/350gr-sirop-agavy-disp-sunny",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_196e77397b81f2b805",
+    "url": "https://online.metro-cc.ru/products/400g-fasol-metro-chef-krasnaya-natur-zh-b",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_196e77397b81f2b805",
+    "url": "https://online.metro-cc.ru/products/400g-fasol-bonduelle-krasnaya",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_audit_e98fc115934b755673",
+    "url": "https://online.metro-cc.ru/products/8shtx45g-blinchiki-solntsepek-sibir-gurman-bnachink-zam",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_5a60d026c791146ece",
+    "url": "https://online.metro-cc.ru/products/kapusta-bryusselskaya-metro-chef-400g",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_5a60d026c791146ece",
+    "url": "https://online.metro-cc.ru/products/bryusselskaya-kapusta-aro-400-g-418662",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_679f52fd6a3d9e02fe",
+    "url": "https://online.metro-cc.ru/products/2500g-kukuruza-sahsslad-hs",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_53a4c31a5b58e15a46",
+    "url": "https://online.metro-cc.ru/products/sol-kotanyi-gimalajskaya-s-provanskimi-travami-melnica-72-g",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_7eec112175bdf0489e",
+    "url": "https://online.metro-cc.ru/products/150g-syr-rossiyskiy-50-metro-chef-narezka-bzmzh",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_c2322b0a31f5ef2c3c",
+    "url": "https://online.metro-cc.ru/products/sliva-metro-chef-300g",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_48d7b2755eca25119d",
+    "url": "https://online.metro-cc.ru/products/chay-travyanoy-floris-myata-40g",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_f3688bc5d2ce6738e3",
+    "url": "https://online.metro-cc.ru/products/370g-fasol-pechenaya-dyadya-vanya-po-domashnemu",
+    "reason": "Целевой кандидат из публичного первичного поиска/карты METRO; фактический вид, состояние, цена и фасовка проверяются после загрузки."
+  },
+  {
+    "product_id": "product_vvcat_806f6cbf65f361faf2",
+    "url": "https://online.metro-cc.ru/products/metro-chef-steyk-iz-semgi-svezhemorozheniy-400g",
+    "reason": "Точный кандидат из карты сайта METRO; фактическое название, цена и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_e10efcc0ab11d19eac",
+    "url": "https://online.metro-cc.ru/products/125g-ikra-gorbushi-vostochnyy-bereg-solenaya",
+    "reason": "Точный кандидат из карты сайта METRO; фактическое название, цена и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_2d45575b5f400abfe4",
+    "url": "https://online.metro-cc.ru/products/27kg-vyrezka-govyazhya-miratorg-black-angus-choice-vu-ohl",
+    "reason": "Точный кандидат из карты сайта METRO; фактическое название, цена и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_ff64c836c948436e03",
+    "url": "https://online.metro-cc.ru/products/metro-chef-lapsha-udon-600g",
+    "reason": "Точный кандидат из карты сайта METRO; фактическое название, цена и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_21a292444d7377c78b",
+    "url": "https://online.metro-cc.ru/products/250g-sibas-chili-steyk-ohl",
+    "reason": "Точный кандидат из карты сайта METRO; фактическое название, цена и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_7fa722dab701e630f5",
+    "url": "https://online.metro-cc.ru/products/rioba-kakao-poroshok-naturalnyy-100g",
+    "reason": "Точный кандидат из первичной выдачи или карты METRO; фактическое название, цена, состав и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_b24833b0d2c0f73fac",
+    "url": "https://online.metro-cc.ru/products/500g-muka-fine-life-universalnaya-bez-glyutena",
+    "reason": "Точный кандидат из первичной выдачи или карты METRO; фактическое название, цена, состав и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_2629d715e26be0b41e",
+    "url": "https://online.metro-cc.ru/products/smes-fruktovaya-metro-chef-500-g-81283",
+    "reason": "Точный кандидат из первичной выдачи или карты METRO; фактическое название, цена, состав и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_341eed6719cafae96b",
+    "url": "https://online.metro-cc.ru/products/pekan-metro-chef-sushenyj-150-g-89553",
+    "reason": "Точный кандидат из первичной выдачи или карты METRO; фактическое название, цена, состав и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_e825fd384820fa61aa",
+    "url": "https://online.metro-cc.ru/products/semena-tykvy-semushka-ochischennye-300g",
+    "reason": "Точный кандидат из первичной выдачи или карты METRO; фактическое название, цена, состав и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_c354d214da77aeca08",
+    "url": "https://online.metro-cc.ru/products/300g-yagodnaya-smes-fl",
+    "reason": "Точный кандидат из первичной выдачи или карты METRO; фактическое название, цена, состав и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_vvcat_2642194f81435ae7be",
+    "url": "https://online.metro-cc.ru/products/2kg-kartofelnoe-pyure-pasterizovann",
+    "reason": "Точный кандидат из первичной выдачи или карты METRO; фактическое название, цена, состав и фасовка проверяются при загрузке."
+  },
+  {
+    "product_id": "product_a4ef4d3a8567",
+    "url": "https://online.metro-cc.ru/products/griby-veshenka-300g",
+    "reason": "Свежие вешенки — кандидат для старого ID рецепта; вид и отсутствие обработки нужно подтвердить первичной карточкой."
+  }
+]

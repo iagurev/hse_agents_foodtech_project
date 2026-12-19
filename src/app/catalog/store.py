@@ -11,6 +11,7 @@ from pathlib import Path
 import aiosqlite
 from loguru import logger
 
+from app.catalog.metro_search import ProductMatch
 from app.catalog.search.features import RecipeFilter
 from app.catalog.search.stock import StockSearch
 from app.integrations.vkusvill import IntegrationError, parse_product
@@ -209,6 +210,44 @@ class Catalog:
                 )
             )
         return result
+
+    async def store_cards(self, product_id: str, store: str) -> list[ProductMatch] | None:
+        """Читает только принятые связи подготовленного магазина.
+
+        :param product_id: Общий ингредиент
+        :param store: Магазин
+        :return: Карточки либо None для прежнего выпуска без новых таблиц
+        """
+        async with self.connection() as db:
+            if not await db.execute_fetchall(
+                "SELECT 1 FROM source_data.sqlite_master WHERE name='store_skus'"
+            ):
+                return None
+            rows = await db.execute_fetchall(
+                "SELECT c.payload FROM store_product_links l JOIN store_skus c USING(sku_id) "
+                "WHERE l.product_id=? AND l.store=? AND l.status='accepted' ORDER BY c.sku_id",
+                (product_id, store),
+            )
+        return [ProductMatch.model_validate_json(row[0]) for row in rows]
+
+    async def store_product_ids(self, sku_id: str) -> set[str] | None:
+        """Возвращает принятый общий продукт по глобальному SKU.
+
+        :param sku_id: Артикул с префиксом METRO либо прежний ID ВкусВилла
+        :return: Принятые ID или None для прежней схемы
+        """
+        async with self.connection() as db:
+            if not await db.execute_fetchall(
+                "SELECT 1 FROM product_data.sqlite_master WHERE name='store_product_links'"
+            ):
+                return None
+            return {
+                row[0]
+                for row in await db.execute_fetchall(
+                    "SELECT product_id FROM store_product_links WHERE sku_id=? AND status='accepted'",
+                    (sku_id,),
+                )
+            }
 
     async def all(self) -> list[Recipe]:
         """Возвращает весь каталог без токенового усечения.

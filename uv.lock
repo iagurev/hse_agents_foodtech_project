@@ -346,6 +346,34 @@ wheels = [
 ]
 
 [[package]]
+name = "chompjs"
+version = "1.4.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/8a/f1/cbf1868cf274bfe2b35c43e160bba21b47ee2a85fd1ddd6247106b1e1859/chompjs-1.4.1.tar.gz", hash = "sha256:fc1a6d7f03fa6381351306a8cefaa5e0946e841c25fba919c726f35f1a3fc614", size = 17439, upload-time = "2026-05-17T22:08:08.33Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/73/70/ef5d882a94ebc36324b36d5e5a71550d14e8310e95f6dfc28546c4962875/chompjs-1.4.1-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:41a241f6580f4cc1dfb3ae97beac916401957fafb0e548f1180bc7ae16556a69", size = 17481, upload-time = "2026-05-17T22:07:37.989Z" },
+    { url = "https://files.pythonhosted.org/packages/89/f7/4715dbb95dcdcd714e1f8e3eb80f76000cca53cec063f08d86a03fdedd2f/chompjs-1.4.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:7e3d3874e9c3adb1a30b111b28f08f3bc5cf1d3e3b17a07df56d25af08f06f46", size = 33631, upload-time = "2026-05-17T22:07:39.146Z" },
+    { url = "https://files.pythonhosted.org/packages/47/ea/e6ff70318989bcac80f2f9ee870cd91ac94339516b33a0e947b45f70cc01/chompjs-1.4.1-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:9512c4411d59858b1089638653eb359a4ed9a52adc016a800c6c523de73edc32", size = 33079, upload-time = "2026-05-17T22:07:40.259Z" },
+    { url = "https://files.pythonhosted.org/packages/37/2e/a0cd6fcdff04df4264a99a4e031f0080f603521727e0cfcdc345f3ae9bb9/chompjs-1.4.1-cp312-cp312-win32.whl", hash = "sha256:917e467d476d59b42888d01626d0e4de469daa9537af67bb7d88c7faa6a127ed", size = 17719, upload-time = "2026-05-17T22:07:41.345Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/d4/ea4b389f0678d49ba3b0bce7ff3f03b0fbed90768d167f55c00274c96850/chompjs-1.4.1-cp312-cp312-win_amd64.whl", hash = "sha256:75732ac7c0abc2b1422efa51e116b5aa3e55af2aca75716bf212c2639c4e662d", size = 18542, upload-time = "2026-05-17T22:07:42.593Z" },
+    { url = "https://files.pythonhosted.org/packages/02/3b/45c40e28a905b9e081af6fa487abd0ae7820aa3706dc94ee3e473ad426ce/chompjs-1.4.1-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:3fa7cbf280788885d2b7b960782ccda6f91fc1ca5764688d1d8be7b6510635e0", size = 17471, upload-time = "2026-05-17T22:07:44.225Z" },
+    { url = "https://files.pythonhosted.org/packages/ed/e6/09636d61b8248f8d8d29ac77df699dbda61a840779187dd84c78c9108dd6/chompjs-1.4.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9e0ae219efeb2303ad927fc07d778340c86c0f132b73eb1be075824180c4892b", size = 33698, upload-time = "2026-05-17T22:07:45.361Z" },
+    { url = "https://files.pythonhosted.org/packages/fd/ed/3ff09f31c869b948a07f8c010bba85f19eaf4bdfe4c9640e3c4967c25e9f/chompjs-1.4.1-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:415262fc8a62bc85f0ceafce0d1d9c4ea3f4e5b0754e9c799c7d8226692e5d82", size = 33138, upload-time = "2026-05-17T22:07:46.479Z" },
+    { url = "https://files.pythonhosted.org/packages/c1/c9/63ec6297a1a26dd234681a5a73a310ea6c4ac4fe6bed2b17fed2ff7f6632/chompjs-1.4.1-cp313-cp313-win32.whl", hash = "sha256:7b65434736a74f35130ce9b0295e3ea74b4d25402c9a8f73a4a4b727c6f39477", size = 17719, upload-time = "2026-05-17T22:07:48.059Z" },
+    { url = "https://files.pythonhosted.org/packages/0e/43/e6882994bebb2d180a8d9dbd821f6fce043db2b8cd4b339138285b185346/chompjs-1.4.1-cp313-cp313-win_amd64.whl", hash = "sha256:0c6c3a3a8fca53595265313d448855c22c2d1a7faf98c8dfa6ec596ca91d4d7a", size = 18543, upload-time = "2026-05-17T22:07:49.091Z" },
+    { url = "https://files.pythonhosted.org/packages/29/77/23a0d12f16581918a8ded7f7ee5bb06e0e5fa2d10bb54e49a628730cb7e5/chompjs-1.4.1-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:daff5a9ca1dbe05becf3d0510be3bb8ce1904d6f0abdcf3631460db2c2a109ca", size = 17474, upload-time = "2026-05-17T22:07:50.614Z" },
+    { url = "https://files.pythonhosted.org/packages/85/cf/f9e5ad3d1b5779dee2f734ebebee8380148f558d01f34706a676b2e25d72/chompjs-1.4.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:58b61f8cdca5edd5ee909302b25f23afb1dd24794c947b86469c72156ef1d6b5", size = 33897, upload-time = "2026-05-17T22:07:51.771Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/da/9efeedc5897998746775ab58d95bca3a130b673c6be05a6620cea671dff3/chompjs-1.4.1-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:2f3f1c7b3d9d52efa6f7cb5b57a8967e1504cf329d8788ac3e7124b9d7138175", size = 33293, upload-time = "2026-05-17T22:07:52.92Z" },
+    { url = "https://files.pythonhosted.org/packages/e5/42/2e60d483d536da8db6537e69f6ba19ce32abe8d5f0ed4f9e4b6d593b33cb/chompjs-1.4.1-cp314-cp314-win32.whl", hash = "sha256:191b4ed5d50b63023407b08823dd4cdbf734a418c9e35e1065efc9a7dabbaae6", size = 18041, upload-time = "2026-05-17T22:07:54.586Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/f4/5a3046ec9ded96d205613a41a901c2d5e70a415ed0b8d63d67586322b748/chompjs-1.4.1-cp314-cp314-win_amd64.whl", hash = "sha256:a910e9e8bb7fc8992b9f7679a0ec7eb072541a5dc823457598011118dcd7033b", size = 18846, upload-time = "2026-05-17T22:07:55.625Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/3b/96bffd874bf03245def38199367e1e52e8f3dc6b050084003f0c5989440a/chompjs-1.4.1-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:310c212c277bea6cf03c929637e27ece8b9b2fb6c2b1a414dc9cdf249db8c9b9", size = 17535, upload-time = "2026-05-17T22:07:56.741Z" },
+    { url = "https://files.pythonhosted.org/packages/83/03/255b5c9c116973a71584c0db336d0ff8b3d41059f549ef32b322b57514e1/chompjs-1.4.1-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:32677891ba45f786b82a074622a096f582365407ac86192ee876e21f33ad640a", size = 34019, upload-time = "2026-05-17T22:07:57.852Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/b9/91e7cb5b015007d0da773f7215267e009c2cba8b628d044d2921166d113d/chompjs-1.4.1-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:e5199b2001d670f1e2eab1a2d1ffbb787e38e9275544ca877b387a64abc60426", size = 33449, upload-time = "2026-05-17T22:07:59.1Z" },
+    { url = "https://files.pythonhosted.org/packages/9c/06/8c8e165af1a5aaf75c1a90a15f730afc97929f828405696e0d7d7f0ba032/chompjs-1.4.1-cp314-cp314t-win32.whl", hash = "sha256:56fef5011bbe1539aa08dc38545655490655d6777bf638398a635fe3647c94e2", size = 18061, upload-time = "2026-05-17T22:08:00.156Z" },
+    { url = "https://files.pythonhosted.org/packages/b0/8a/6d157e56f57ddc59d55a6bc9d474d70a75ca51dcd518f10137c0e7fef563/chompjs-1.4.1-cp314-cp314t-win_amd64.whl", hash = "sha256:014dc3c6da266a6a23c84abdf556fc5c3f9cf7fe62faa49f099a34eea41b91be", size = 18878, upload-time = "2026-05-17T22:08:01.266Z" },
+]
+
+[[package]]
 name = "click"
 version = "8.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1080,6 +1108,7 @@ source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
     { name = "argon2-cffi" },
+    { name = "chompjs" },
     { name = "fastapi" },
     { name = "fastembed" },
     { name = "genai-prices" },
@@ -1108,6 +1137,7 @@ dev = [
 requires-dist = [
     { name = "aiosqlite", specifier = ">=0.21,<1" },
     { name = "argon2-cffi", specifier = ">=23,<26" },
+    { name = "chompjs", specifier = ">=1.4,<2" },
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "fastembed", specifier = ">=0.7,<0.8" },
     { name = "genai-prices", specifier = "==0.0.73" },

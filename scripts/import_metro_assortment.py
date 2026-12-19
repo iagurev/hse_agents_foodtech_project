@@ -19,6 +19,7 @@ import httpx
 from loguru import logger
 
 from app.catalog.metro_cards import ProductMarkup, parse_package
+from app.catalog.metro_details import MetroDetails
 
 ORIGIN = "https://online.metro-cc.ru"
 USER_AGENT = "HSE-Foodtech-Catalog/1.0"
@@ -147,7 +148,6 @@ class MetroSite:
         """
         time.sleep(max(0.0, self.next_request - time.monotonic()))
         self.next_request = time.monotonic() + self.interval
-        self.client.cookies.clear()
         is_card = PRODUCT_URL.fullmatch(url) is not None
         try:
             with self.client.stream("GET", url) as response:
@@ -165,6 +165,8 @@ class MetroSite:
             if is_card:
                 raise CardUnavailable(type(exc).__name__) from exc
             raise Paused(type(exc).__name__, retry_until(None, 900)) from exc
+        except httpx.ConnectTimeout as exc:
+            raise Paused(type(exc).__name__, retry_until(None, 60)) from exc
         except httpx.RequestError as exc:
             raise Paused(type(exc).__name__, retry_until(None, 900)) from exc
 
@@ -286,14 +288,14 @@ def read_card(response: httpx.Response) -> dict:
     :return: Данные товара или причина, по которой его не удалось прочитать
     """
     parser = ProductMarkup()
+    details = MetroDetails()
     size = 0
     for chunk in response.iter_text(chunk_size=8192):
         size += len(chunk)
         if size > MAX_CARD:
             return {"state": "unparsed", "reason": "card_too_large"}
         parser.feed(chunk)
-        if parser.products:
-            break
+        details.feed(chunk)
     if len(parser.products) != 1:
         return {"state": "unparsed", "reason": "missing_product_markup"}
     product = parser.products[0]
@@ -309,15 +311,20 @@ def read_card(response: httpx.Response) -> dict:
     offer = offer if isinstance(offer, dict) else {}
     availability = AVAILABILITY.fullmatch(str(offer.get("availability", "")))
     package = parse_package(title)
+    price = cents(offer.get("price")) if offer.get("priceCurrency") == "RUB" else None
     return {
         "state": "imported",
         "sku": str(sku).strip() or None if type(sku) in {str, int} else None,
         "title": title,
         "brand": brand.strip() or None if isinstance(brand, str) else None,
-        "price_kopecks": cents(offer.get("price")) if offer.get("priceCurrency") == "RUB" else None,
+        "price_kopecks": price,
         "availability": availability.group(1) if availability else None,
         "package_amount": package[0] if package else None,
         "package_unit": package[1] if package else None,
+        "raw_json": json.dumps(product, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+        "display_json": json.dumps(
+            details.facts(price, str(sku), title), ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ),
     }
 
 

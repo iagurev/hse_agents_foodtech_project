@@ -1,0 +1,12 @@
+[
+  {
+    "product_id": "product_vvcat_fa39984be7dee4d0ff",
+    "expected_unit": "g",
+    "from_unit": "ml",
+    "conversion": {
+      "factor": 1.03,
+      "source_url": "https://www.ars.usda.gov/ARSUserFiles/80400530/pdf/8586/csfii85_4days_codebook.pdf#page=589",
+      "note": "Справочная оценка для обычного несладкого лимонного сока, не для неразведённого концентрата или сокосодержащего напитка. USDA CSFII, таблица 612-0401/612-0420: 1 US fl oz = 30.5 г. NIST Handbook 44, Appendix C, C-27: 1 US fl oz = 29.573 мл (https://www.nist.gov/document/2025-nist-handbook-44-appx-c#page=27). 30.5 / 29.573 = 1.0313, округлено до 1.03 г/мл. Это оценка категории, не измерение плотности выбранной упаковки."
+    }
+  }
+]

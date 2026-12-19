@@ -1,4 +1,3 @@
-import re
 from datetime import datetime
 from functools import lru_cache
 from importlib.resources import files
@@ -6,9 +5,10 @@ from typing import Literal
 
 from pydantic import AwareDatetime, Field, model_validator
 
+from app.catalog.metro_search import CARD_URL
 from app.models import Number, Product, Record
 
-METRO_PRODUCT_URL = re.compile(r"https://online\.metro-cc\.ru/products/[a-z0-9][a-z0-9-]*\Z")
+METRO_PRODUCT_URL = CARD_URL
 
 
 class MetroOffer(Record):
@@ -21,6 +21,11 @@ class MetroOffer(Record):
     package_amount: Number = Field(gt=0)
     package_unit: Literal["g", "ml", "pcs"]
     source_url: str = Field(pattern=METRO_PRODUCT_URL)
+    availability: str | None = None
+    observed_at: AwareDatetime | None = None
+    package_basis: str | None = None
+    sale_unit: Literal["kg", "l"] | None = None
+    composition: str | None = None
 
     def as_product(self, observed_at: datetime) -> Product:
         """Возвращает карточку для общего расчёта количества и стоимости.
@@ -35,9 +40,11 @@ class MetroOffer(Record):
             package_amount=self.package_amount,
             package_unit=self.package_unit,
             source_url=self.source_url,
-            package_basis="Название товара в каталоге METRO",
+            package_basis=self.package_basis or "Название товара в каталоге METRO",
             price_source="Снимок каталога METRO",
-            price_observed_at=observed_at.isoformat(),
+            price_observed_at=(self.observed_at or observed_at).isoformat(),
+            sale_unit=self.sale_unit,
+            composition=self.composition,
         )
 
 

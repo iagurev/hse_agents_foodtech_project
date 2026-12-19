@@ -17,7 +17,11 @@ def mapped_metro() -> dict[str, list[ProductMatch]]:
     mapped: dict[str, list[ProductMatch]] = {}
     snapshot = load_metro_snapshot()
     for offer in snapshot.offers:
-        card = ProductMatch(**offer.as_product(snapshot.observed_at).model_dump(), store="metro")
+        card = ProductMatch(
+            **offer.as_product(snapshot.observed_at).model_dump(),
+            store="metro",
+            availability=offer.availability,
+        )
         mapped.setdefault(offer.product_id, []).append(card)
     return mapped
 

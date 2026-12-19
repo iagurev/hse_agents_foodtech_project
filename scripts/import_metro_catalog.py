@@ -11,6 +11,7 @@ from loguru import logger
 
 from app.catalog.market_snapshot import METRO_PRODUCT_URL, MetroOffer, MetroSnapshot
 from app.catalog.metro_cards import ProductMarkup, parse_package
+from app.catalog.outputs import protect_prepared_output
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE_URL = "https://online.metro-cc.ru"
@@ -81,6 +82,10 @@ def main() -> None:
     args.add_argument("--sources", type=Path, default=ROOT / "scripts/metro_demo_sources.json")
     args.add_argument("--output", type=Path, default=ROOT / "src/app/catalog/metro_snapshot.json")
     options = args.parse_args()
+    try:
+        protect_prepared_output(ROOT, options.output)
+    except ValueError as exc:
+        args.error(str(exc))
     sources = json.loads(options.sources.read_text(encoding="utf-8"))
     if not isinstance(sources, list) or not 1 <= len(sources) <= 30:
         raise ValueError("Укажите от 1 до 30 известных карточек")
