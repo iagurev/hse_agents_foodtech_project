@@ -263,7 +263,9 @@ class IngredientDetails(IngredientName):
 
 
 class RecipeCard(Record):
-    coverage: Coverage | None = None
+    coverage: Coverage | None = Field(
+        default=None, description="Обеспеченность рецепта домашними запасами, null без проверки остатков"
+    )
     recipe_id: str = Field(description="ID рецепта для получения деталей и операций с меню")
     title: str = Field(description="Понятное название рецепта")
     ingredients: list[IngredientName] = Field(description="Полный состав по нормализованным продуктам")

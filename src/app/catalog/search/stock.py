@@ -2,20 +2,24 @@ import math
 from dataclasses import dataclass, field
 from typing import Literal
 
+from pydantic import Field
+
 from app.models import NormalizedProduct, Recipe, Record
 
 
 class Shortage(Record):
-    name: str
-    amount: float
-    unit: str
+    name: str = Field(description="Продукт, которого не хватает для приготовления")
+    amount: float = Field(description="Сколько нужно докупить на все указанные порции")
+    unit: str = Field(description="Единица недостающего количества из справочника продуктов")
 
 
 class Coverage(Record):
-    inventory_mode: Literal["prefer", "only"] = "prefer"
-    percent: float
-    servings: float
-    missing: list[Shortage]
+    inventory_mode: Literal["prefer", "only"] = Field(
+        default="prefer", description="prefer допускает докупку, only требует полного покрытия запасами"
+    )
+    percent: float = Field(description="Средний процент обеспеченности ингредиентов домашними запасами")
+    servings: float = Field(description="Число базовых порций, для которых проверены запасы")
+    missing: list[Shortage] = Field(description="Недостающие продукты, пустой список при полном покрытии")
 
 
 @dataclass
