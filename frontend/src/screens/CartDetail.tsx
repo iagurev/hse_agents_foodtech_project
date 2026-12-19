@@ -189,7 +189,7 @@ export function CartDetail({ id, back, discuss }: { id: string; back: string; di
                         <p role="status" className="notice">
                           {warning.text}{' '}
                           <button className="secondary" onClick={() => go('/inventory')}>
-                            Запасы
+                            Мои продукты
                           </button>
                         </p>
                       )}

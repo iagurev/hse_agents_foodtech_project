@@ -58,7 +58,7 @@ export function Inventory() {
   const parsed = positiveNumber(amount);
   return (
     <>
-      <BackHeader title="Запасы" back="/carts" />
+      <BackHeader title="Мои продукты" back="/carts" />
       <div className="page-content stock">
         {items && (
           <PhotoInventory

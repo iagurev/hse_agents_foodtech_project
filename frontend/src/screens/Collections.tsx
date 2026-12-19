@@ -126,7 +126,7 @@ export function Collections({
       {kind === 'carts' && (
         <button className="secondary full" onClick={() => openDetail('/inventory')}>
           <Refrigerator size={20} />
-          Запасы
+          Мои продукты
           <ChevronRight size={18} />
         </button>
       )}
@@ -256,7 +256,7 @@ export function Collections({
                   title="Нет подходящих рецептов"
                   action={
                     <button className="secondary" onClick={() => openDetail('/inventory')}>
-                      Проверить запасы
+                      Проверить мои продукты
                     </button>
                   }
                 >
