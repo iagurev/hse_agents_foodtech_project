@@ -2,6 +2,7 @@ import asyncio
 import json
 from io import BytesIO
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -27,7 +28,7 @@ from app.planning.calculations import evaluate
 from app.shopping.service import Shopper
 from app.web.contracts import Profile
 from app.web.guard import GuardDecision
-from app.web.inventory_photo import photo_agent
+from app.web.inventory_photo import PhotoResult, photo_agent
 from app.web.presentation import artifacts, project_messages
 from app.web.server import create_app
 from app.web.storage import WebStore
@@ -898,11 +899,11 @@ async def test_inventory_recognize(web):
         assert "1\tОвсянка\tg" in parts[0]["text"]
         assert parts[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
         items = [
-            dict(name="Хлопья", product_id="1", amount=120),
-            dict(name="Сыр", product_id="unknown", amount=200),
-            dict(name="Каша", product_id="1", amount=-1),
-            dict(name="Хлопья", product_id="1", amount=None),
-            dict(name=" ОВСЯНКА ", product_id=None, amount=None),
+            dict(name="Хлопья", product_id="1", amount=120, unit="g"),
+            dict(name="Сыр", product_id="unknown", amount=200, unit="g"),
+            dict(name="Каша", product_id="1", amount=-1, unit="g"),
+            dict(name="Хлопья", product_id="1", amount=None, unit=None),
+            dict(name=" ОВСЯНКА ", product_id=None, amount=None, unit=None),
         ]
         message = dict(role="assistant", content=json.dumps(dict(items=items)))
         return httpx.Response(
@@ -938,6 +939,50 @@ async def test_inventory_recognize(web):
     assert (await web.client.post(path, content=photo.getvalue())).status_code == 502
     web.app.state.photo_agent = None
     assert (await web.client.post(path, content=photo.getvalue())).status_code == 503
+    assert (await web.client.get("/api/inventory")).json() == []
+
+
+async def test_inventory_photo_name_overrides_wrong_valid_number(web, product, recipe, catalog_writer):
+    milk = product.model_copy(update={"product_id": "milk", "name": "Молоко", "unit": "ml"})
+    cheese = product.model_copy(update={"product_id": "cheese", "name": "Сыр твёрдый"})
+    eggs = type(product).model_validate(
+        product.model_dump()
+        | dict(
+            product_id="eggs",
+            name="Яйцо куриное",
+            conversions={"pcs": dict(factor=50, source_url="https://example.org/egg-weight", note="Оценка")},
+        )
+    )
+    catalog_writer([product, milk, cheese, eggs], [recipe])
+    products = await web.catalog.products()
+    numbers = {p.product_id: str(i) for i, p in enumerate(products.values(), start=1)}
+    web.app.state.photo_agent = SimpleNamespace(
+        run=AsyncMock(
+            return_value=SimpleNamespace(
+                output=PhotoResult(
+                    items=[
+                        dict(name=" СЫР ТВЕРДЫЙ ", product_id=numbers["oats"], amount=200, unit="g"),
+                        dict(name="Молоко", product_id=numbers["oats"], amount=100, unit="g"),
+                        dict(name="Хлопья", product_id=numbers["oats"], amount=120, unit="g"),
+                        dict(name="Неизвестный продукт", product_id=None, amount=50, unit="g"),
+                        dict(name="Яйцо куриное", product_id=numbers["oats"], amount=6, unit="pcs"),
+                        dict(name="Яйцо куриное", product_id=numbers["eggs"], amount=6, unit=None),
+                    ]
+                )
+            )
+        )
+    )
+    photo = BytesIO()
+    Image.new("RGB", (10, 10)).save(photo, "PNG")
+    response = await web.client.post("/api/inventory/recognize", content=photo.getvalue())
+    assert response.status_code == 200
+    by_name, changed_unit, by_number, unknown, converted, no_unit = response.json()
+    assert by_name["product"]["product_id"] == "cheese" and by_name["amount"] == 200
+    assert changed_unit["product"]["product_id"] == "milk" and changed_unit["amount"] is None
+    assert by_number["product"]["product_id"] == "oats" and by_number["amount"] == 120
+    assert unknown["product"] is None and unknown["amount"] is None
+    assert converted["product"]["product_id"] == "eggs" and converted["amount"] == 300
+    assert no_unit["product"]["product_id"] == "eggs" and no_unit["amount"] is None
     assert (await web.client.get("/api/inventory")).json() == []
 
 

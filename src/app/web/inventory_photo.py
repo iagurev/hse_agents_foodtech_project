@@ -1,5 +1,7 @@
 import asyncio
+import math
 from io import BytesIO
+from typing import Literal
 
 from fastapi import HTTPException, Request
 from loguru import logger
@@ -16,6 +18,7 @@ class Detection(Record):
     name: str
     product_id: str | None
     amount: Number | None
+    unit: Literal["g", "ml", "pcs"] | None
 
 
 class PhotoResult(Record):
@@ -34,9 +37,11 @@ def photo_agent(model: Model) -> Agent[None, PhotoResult]:
             "Сначала выбери подходящий продукт из справочника. Верни его название и точный номер "
             "из первой колонки как строку product_id, даже если количество неизвестно. "
             "Только если соответствия нет, верни название с фото и product_id=null. "
-            "Оцени общее оставшееся количество каждого продукта в его единице (g, ml, pcs). "
+            "Верни общее оставшееся количество amount и единицу измерения unit (g, ml, pcs). "
             "Учитывай число упаковок, маркировку, видимую заполненность и размер. "
-            "Если количество неизвестно, оставь только amount=null. Если еды нет, верни пустой список."
+            "Укажи единицу, в которой количество видно или оценено: например, число яиц — pcs. "
+            "Не выдавай число штук за граммы и не пересчитывай единицы под справочник. "
+            "Если количество неизвестно, верни amount=null и unit=null. Если еды нет, верни пустой список."
         ),
     )
 
@@ -81,20 +86,23 @@ async def recognize(request: Request, catalog: Catalog, limit: int, timeout: flo
         logger.bind(error_type=type(exc).__name__).warning("Inventory recognition failed")
         raise HTTPException(502, "Не удалось распознать фото. Попробуйте ещё раз.") from exc
     matches: dict[str, set[str]] = {}
-    if any(item.product_id not in numbered for item in result.output.items):
-        for product in products.values():
-            matches.setdefault(normalized_name(product.name), set()).add(product.product_id)
-        async with catalog.connection() as db:
-            for alias, pid in await db.execute_fetchall("SELECT alias,product_id FROM product_aliases"):
-                if pid in products:
-                    matches.setdefault(normalized_name(alias), set()).add(pid)
+    for product in products.values():
+        matches.setdefault(normalized_name(product.name), set()).add(product.product_id)
+    async with catalog.connection() as db:
+        for alias, pid in await db.execute_fetchall("SELECT alias,product_id FROM product_aliases"):
+            if pid in products:
+                matches.setdefault(normalized_name(alias), set()).add(pid)
     rows = []
     for item in result.output.items:
         product = numbered.get(item.product_id)
-        if product is None:
-            candidates = matches.get(normalized_name(item.name))
-            if candidates and len(candidates) == 1:
-                product = products[next(iter(candidates))]
-        amount = item.amount if product and item.amount and item.amount >= 1e-9 else None
+        candidates = matches.get(normalized_name(item.name))
+        if candidates and len(candidates) == 1:
+            product = products[next(iter(candidates))]
+        amount = None
+        if product and item.unit and item.amount and item.amount >= 1e-9:
+            conversion = product.conversions.get(item.unit)
+            factor = 1 if item.unit == product.unit else conversion.factor if conversion else None
+            if factor is not None and math.isfinite(item.amount * factor):
+                amount = item.amount * factor
         rows.append(dict(name=item.name, product=summary(product) if product else None, amount=amount))
     return rows
